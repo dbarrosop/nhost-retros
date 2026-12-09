@@ -117,13 +117,7 @@ export function Wall({
           </p>
         </div>
       ) : active ? (
-        <QuestionWall
-          key={active.id}
-          sessionId={sessionId}
-          question={active}
-          ended={ended}
-          readOnly={readOnly}
-        />
+        <QuestionWall key={active.id} question={active} ended={ended} readOnly={readOnly} />
       ) : (
         <ImprovementsWall
           sessionId={sessionId}
@@ -177,12 +171,10 @@ function QuestionTab({
 type Group = { id: string; name: string; email?: string; answers: SharedAnswer[] };
 
 function QuestionWall({
-  sessionId,
   question,
   ended,
   readOnly,
 }: {
-  sessionId: string;
   question: Question;
   ended: boolean;
   readOnly: boolean;
@@ -215,15 +207,6 @@ function QuestionWall({
         aria-labelledby={`tab-${question.id}`}
       >
         <h2 className="wall-question">{question.text}</h2>
-        {ended && (
-          <Link
-            className="quiet-link wall-themes"
-            to="/sessions/$sessionId/questions/$questionId"
-            params={{ sessionId, questionId: question.id }}
-          >
-            Themes →
-          </Link>
-        )}
         {query.isPending && <p role="status">Loading cards…</p>}
         {query.isError && <p role="alert">{readFailed}</p>}
         {query.isSuccess && list.length === 0 && (

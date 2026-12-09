@@ -586,28 +586,10 @@ describe("authorized retrospective workspace", () => {
     );
     app.queries.clear();
   });
-  it("links participants from an ended board to each question's themes and follow-ups", async () => {
+  it("shows an ended board without a link to the old themes page", async () => {
     const app = setup(false, `/sessions/${sessionId}`, true, false, undefined, true, true);
-    const user = userEvent.setup();
-    await user.click(await screen.findByRole("link", { name: "Themes →" }));
-    expect(await screen.findByRole("region", { name: "Reflection board" })).toBeVisible();
-    expect(await screen.findByRole("article", { name: "Card 1 by Alice" })).toHaveTextContent(
-      "A saved card",
-    );
-    expect(
-      screen.queryByRole("button", {
-        name: /Drag card|Rename theme|Delete theme|Edit follow-up|Delete follow-up/,
-      }),
-    ).not.toBeInTheDocument();
-    expect(screen.queryByRole("form")).not.toBeInTheDocument();
-    expect(app.roles.every((role) => role === "user")).toBe(true);
-    expect(app.requests.some((request) => /mutation|QuestionFollowUps\(/.test(request.query))).toBe(
-      false,
-    );
-    expect(screen.getByRole("link", { name: "← Back to session" })).toHaveAttribute(
-      "href",
-      `/sessions/${sessionId}`,
-    );
+    expect(await screen.findByText("A saved card")).toBeVisible();
+    expect(screen.queryByRole("link", { name: /Themes/ })).toBeNull();
     app.queries.clear();
   });
   it("rejects participant board deep links while a session is active", async () => {
