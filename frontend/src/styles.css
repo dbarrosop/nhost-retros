@@ -1232,12 +1232,12 @@ button.primary-link {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
 }
-.text-form-inline input {
+.text-form.text-form-inline input {
   height: 36px;
   min-height: 36px;
   padding: 0 0.75rem;
 }
-.text-form-inline .action-row {
+.text-form.text-form-inline .action-row {
   margin-top: 0;
 }
 .text-form-inline .primary-link,
@@ -2727,8 +2727,7 @@ dialog .dialog-description {
   flex-shrink: 0;
   accent-color: hsl(var(--primary));
 }
-.todo-item label,
-.todo-item > span:first-child {
+.todo-item label {
   flex: 1;
   line-height: 1.45;
   overflow-wrap: anywhere;
@@ -2790,4 +2789,23 @@ dialog .dialog-description {
 .move-improvement-options .popup-item {
   width: 100%;
   text-align: left;
+}
+.todo-item.moved {
+  color: hsl(var(--muted-foreground));
+}
+.todo-moved-mark {
+  display: grid;
+  place-items: center;
+  width: 1.1rem;
+  flex-shrink: 0;
+}
+.todo-text {
+  flex: 1;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.todo-tag a {
+  color: hsl(var(--primary));
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }

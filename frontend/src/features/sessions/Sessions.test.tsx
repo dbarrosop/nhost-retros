@@ -109,6 +109,12 @@ function setup(
                 done: false,
                 movedToSessionId: null,
               },
+              {
+                id: "moved",
+                text: "Fix flaky deploys",
+                done: false,
+                movedToSessionId: "44444444-4444-4444-8444-444444444444",
+              },
             ]
           : [],
         questions: questions.map((question) => ({
@@ -522,6 +528,19 @@ describe("authorized retrospective workspace", () => {
     ).not.toBeInTheDocument();
     app.queries.clear();
   });
+  it("shows a moved improvement as inactive with the retro it went to", async () => {
+    const app = setup(true, `/sessions/${sessionId}`, false, false, undefined, true);
+    const improvements = await screen.findByRole("region", { name: "What can we do to improve?" });
+    const list = await within(improvements).findByRole("list", { name: "Improvements" });
+    const moved = within(list).getByText("Fix flaky deploys").closest("li");
+    if (!moved) throw new Error("Missing moved item");
+    expect(within(moved).queryByRole("checkbox")).toBeNull();
+    expect(within(moved).queryByText("Move to…")).toBeNull();
+    expect(
+      await within(moved).findByRole("link", { name: "November retrospective" }),
+    ).toHaveAttribute("href", "/sessions/44444444-4444-4444-8444-444444444444");
+    app.queries.clear();
+  });
   it("moves an unfinished improvement to another open retro", async () => {
     const app = setup(true, `/sessions/${sessionId}`, false, false, undefined, true);
     const user = userEvent.setup();
@@ -550,7 +569,11 @@ describe("authorized retrospective workspace", () => {
     );
     await user.type(within(improvements).getByLabelText("Add an improvement"), "Ship smaller PRs");
     await user.click(within(improvements).getByRole("button", { name: "Add" }));
-    await user.click(await within(improvements).findByRole("button", { name: "Bring over" }));
+    await user.click(
+      (
+        await within(improvements).findAllByRole("button", { name: "Bring over" })
+      )[0] as HTMLElement,
+    );
     await waitFor(() =>
       expect(app.requests.some((r) => r.query.includes("mutation BringOverImprovement"))).toBe(
         true,

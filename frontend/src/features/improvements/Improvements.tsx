@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { useId } from "react";
 import { HeaderMenu } from "../../components/HeaderMenu";
 import { IconButton } from "../../components/IconButton";
@@ -103,6 +104,33 @@ function TodoItem({
 }) {
   const change = useChange("facilitator");
   const id = useId();
+  // A moved item lives on in the other retro; here it is only a pointer to it.
+  if (item.movedToSessionId)
+    return (
+      <li className="todo-item moved">
+        <span className="todo-moved-mark" aria-hidden="true">
+          →
+        </span>
+        <span className="todo-text">{item.text}</span>
+        <MovedTo sessionId={item.movedToSessionId} facilitator={canMove} />
+        {!locked && (
+          <IconButton
+            label={`Delete improvement: ${item.text}`}
+            icon="delete"
+            disabled={change.isPending}
+            onClick={() =>
+              void change
+                .mutateAsync({
+                  query: deleteImprovement,
+                  variables: { id: item.id },
+                  field: "deleteRetroImprovements",
+                })
+                .catch(() => {})
+            }
+          />
+        )}
+      </li>
+    );
   return (
     <li className={`todo-item ${item.done ? "done" : ""}`}>
       <input
@@ -121,10 +149,7 @@ function TodoItem({
         }
       />
       <label htmlFor={id}>{item.text}</label>
-      {item.movedToSessionId && <span className="todo-tag">Moved</span>}
-      {canMove && !item.done && !item.movedToSessionId && (
-        <MoveTo item={item} sessionId={sessionId} />
-      )}
+      {canMove && !item.done && <MoveTo item={item} sessionId={sessionId} />}
       {!locked && (
         <IconButton
           label={`Delete improvement: ${item.text}`}
@@ -145,6 +170,24 @@ function TodoItem({
   );
 }
 
+/** "Moved to <retro>", linking there when you can open it. */
+function MovedTo({ sessionId, facilitator }: { sessionId: string; facilitator: boolean }) {
+  const sessions = useSessions(facilitator ? "facilitator" : "user");
+  const target = sessions.data?.retroSessions.find((retro) => retro.id === sessionId);
+  return (
+    <span className="todo-tag">
+      Moved to{" "}
+      {target ? (
+        <Link to="/sessions/$sessionId" params={{ sessionId }}>
+          {target.name}
+        </Link>
+      ) : (
+        "another retro"
+      )}
+    </span>
+  );
+}
+
 /** Unfinished items from the previous retro, one click to bring each here. */
 function FromLastRetro({ sessionId, createdAt }: { sessionId: string; createdAt: string }) {
   const query = useRetroQuery<PreviousResult>(
@@ -162,7 +205,7 @@ function FromLastRetro({ sessionId, createdAt }: { sessionId: string; createdAt:
       <ul className="todo-list">
         {previous.improvements.map((item) => (
           <li key={item.id} className="todo-item carried">
-            <span>{item.text}</span>
+            <span className="todo-text">{item.text}</span>
             <button
               type="button"
               className="secondary-button"
