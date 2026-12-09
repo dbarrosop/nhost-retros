@@ -18,3 +18,6 @@ export const addParticipant = `mutation AddParticipant($sessionId: uuid!, $userI
 export const removeParticipant = `mutation RemoveParticipant($sessionId: uuid!, $userId: uuid!) {
   deleteRetroSessionParticipants(where: {sessionId: {_eq: $sessionId}, userId: {_eq: $userId}}) { affected_rows }
 }`;
+export const addParticipants = `mutation AddParticipants($objects: [retroSessionParticipants_insert_input!]!) {
+  insertRetroSessionParticipants(objects: $objects) { affected_rows }
+}`;

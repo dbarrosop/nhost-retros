@@ -20,10 +20,12 @@ export function FollowUpSummary({
   );
   const session = query.data?.retroSessions[0];
   const questions = session?.questions.filter((question) => question.followUps.length > 0) ?? [];
+  // Nothing to show yet: follow-ups are added from a question's board.
+  if (session && questions.length === 0) return null;
   return (
     <section className="follow-ups-section" aria-labelledby={heading}>
       <div className="section-heading">
-        <h2 id={heading}>Follow-up summary</h2>
+        <h2 id={heading}>Follow-ups</h2>
       </div>
       {query.isPending ? (
         <p role="status">Loading follow-up summary…</p>
@@ -31,12 +33,6 @@ export function FollowUpSummary({
         <p role="alert">{readFailed}</p>
       ) : !session ? (
         <p>Session unavailable.</p>
-      ) : questions.length === 0 ? (
-        <p className="field-hint">
-          {role === "facilitator"
-            ? "No follow-ups yet. Open a question’s reflection board to capture an action."
-            : "No follow-ups yet."}
-        </p>
       ) : (
         questions.map((question) => (
           <div key={question.id} className="follow-up-summary-group">

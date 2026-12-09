@@ -116,14 +116,14 @@ test("facilitators manage actions; participants gain a read-only board and follo
     );
     await expect(page.getByText(`Owner: Bob (${bob.email})`, { exact: true })).toBeVisible();
     await page.getByRole("link", { name: "← Back to session", exact: true }).click();
-    const summary = page.getByRole("region", { name: "Follow-up summary", exact: true });
+    const summary = page.getByRole("region", { name: "Follow-ups", exact: true });
     await expect(summary.getByText("Improve release notes", { exact: true })).toBeVisible();
     await participant.goto(`/sessions/${sessionId}`);
     await expect(participant.getByText("Alice: protect focus time", { exact: true })).toBeVisible();
     await expect(participant.getByText("Bob: share release context", { exact: true })).toHaveCount(
       0,
     );
-    await expect(participant.getByRole("region", { name: "Follow-up summary" })).toHaveCount(0);
+    await expect(participant.getByRole("region", { name: "Follow-ups" })).toHaveCount(0);
     expect(participantRequests.some((query) => /FollowUps/.test(query))).toBe(false);
     await page.getByRole("button", { name: "End session", exact: true }).click();
     await page
@@ -176,7 +176,7 @@ test("facilitators manage actions; participants gain a read-only board and follo
         ["serious", "critical"].includes(issue.impact ?? ""),
       ),
     ).toEqual([]);
-    const participantSummary = participant.getByRole("region", { name: "Follow-up summary" });
+    const participantSummary = participant.getByRole("region", { name: "Follow-ups" });
     await expect(
       participantSummary.getByText("Publish release notes after ending", { exact: true }),
     ).toBeVisible({ timeout: 5_000 });

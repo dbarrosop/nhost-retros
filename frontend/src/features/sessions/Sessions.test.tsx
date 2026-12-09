@@ -406,7 +406,7 @@ describe("authorized retrospective workspace", () => {
   it("summarizes question follow-ups for facilitators after ending without querying them for participants", async () => {
     const app = setup(true, `/facilitate/${sessionId}`, false, false, undefined, true);
     await screen.findByText("Publish release notes");
-    const summary = within(screen.getByRole("region", { name: "Follow-up summary" }));
+    const summary = within(screen.getByRole("region", { name: "Follow-ups" }));
     expect(summary.getByText("Owner: Alice (alice@example.com)")).toBeVisible();
     expect(summary.getByRole("link", { name: "What helped?" })).toHaveAttribute(
       "href",
@@ -422,27 +422,8 @@ describe("authorized retrospective workspace", () => {
   it("does not request or render private follow-ups on the participant route", async () => {
     const app = setup(false, `/sessions/${sessionId}`);
     await screen.findByRole("heading", { name: "What helped?" });
-    expect(screen.queryByRole("region", { name: "Follow-up summary" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Follow-ups" })).not.toBeInTheDocument();
     expect(app.requests.some((request) => /FollowUps/.test(request.query))).toBe(false);
-    app.queries.clear();
-  });
-  it("updates participant-management privacy copy when the session ends", async () => {
-    const app = setup(true, `/facilitate/${sessionId}`);
-    const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: /^Participants/ }));
-    const activeCopy =
-      "Choose who can join this retrospective. Removing someone keeps their saved responses.";
-    expect(screen.getByText(activeCopy)).toBeVisible();
-    app.setEnded();
-    await act(async () => {
-      await app.queries.invalidateQueries();
-    });
-    expect(
-      await screen.findByText(
-        "This session has ended: anyone you add can read everyone’s cards, authors, themes and follow-ups. Removing someone keeps their saved responses.",
-      ),
-    ).toBeVisible();
-    expect(screen.queryByText(activeCopy)).not.toBeInTheDocument();
     app.queries.clear();
   });
   it("warns that ending shares cards and outcomes with enrolled participants", async () => {
@@ -461,7 +442,7 @@ describe("authorized retrospective workspace", () => {
   it("shares ended-session summaries and links participants to a read-only board", async () => {
     const app = setup(false, `/sessions/${sessionId}`, true, false, undefined, true, true);
     const user = userEvent.setup();
-    const summary = await screen.findByRole("region", { name: "Follow-up summary" });
+    const summary = await screen.findByRole("region", { name: "Follow-ups" });
     expect(await within(summary).findByText("Publish release notes")).toBeVisible();
     expect(within(summary).getByRole("link", { name: "What helped?" })).toHaveAttribute(
       "href",
@@ -745,7 +726,7 @@ describe("authorized retrospective workspace", () => {
       user = userEvent.setup();
     const heading = await screen.findByRole("heading", { name: "October retrospective", level: 1 });
     const sessionActions = screen.getByRole("group", { name: "Session actions" });
-    expect(sessionActions.parentElement).toContainElement(heading);
+    expect(sessionActions.closest(".session-title-row")).toContainElement(heading);
     for (const name of ["Rename session", "End session"]) {
       const button = within(sessionActions).getByRole("button", { name });
       expect(button).toHaveAttribute("title", name);
@@ -785,7 +766,7 @@ describe("authorized retrospective workspace", () => {
       screen.getByLabelText("Rename session", { exact: true }),
       "  New conversation  ",
     );
-    await user.click(screen.getByRole("button", { name: "Save name" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
     expect(
       await screen.findByRole("heading", { name: "New conversation", level: 1 }),
     ).toBeVisible();
@@ -799,7 +780,10 @@ describe("authorized retrospective workspace", () => {
     const editor = screen.getByLabelText("Edit question 1", { exact: true });
     await user.clear(editor);
     await user.type(editor, "My unsaved question");
-    await user.type(screen.getByLabelText("New question", { exact: true }), "New unsaved question");
+    await user.type(
+      screen.getByLabelText("Add a question", { exact: true }),
+      "New unsaved question",
+    );
     await act(async () => {
       await app.queries.invalidateQueries();
     });
@@ -823,7 +807,7 @@ describe("authorized retrospective workspace", () => {
     await screen.findByRole("heading", { name: "What helped?" });
     await user.click(screen.getByRole("button", { name: "Edit question 1" }));
     await user.type(screen.getByLabelText("Edit question 1", { exact: true }), " unsaved");
-    await user.type(screen.getByLabelText("New question", { exact: true }), "New draft");
+    await user.type(screen.getByLabelText("Add a question", { exact: true }), "New draft");
     app.setEnded();
     await act(async () => {
       await app.queries.invalidateQueries();
@@ -834,8 +818,8 @@ describe("authorized retrospective workspace", () => {
     expect(screen.getByLabelText("Edit question 1", { exact: true })).toHaveValue(
       "What helped? unsaved",
     );
-    expect(screen.getByLabelText("New question", { exact: true })).toHaveValue("New draft");
-    expect(screen.getByLabelText("New question", { exact: true })).toBeDisabled();
+    expect(screen.getByLabelText("Add a question", { exact: true })).toHaveValue("New draft");
+    expect(screen.getByLabelText("Add a question", { exact: true })).toBeDisabled();
     expect(screen.getByText(/permanently read-only/)).toBeVisible();
     expect(screen.queryByRole("button", { name: "End session" })).not.toBeInTheDocument();
     app.queries.clear();

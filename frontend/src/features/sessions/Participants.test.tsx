@@ -36,7 +36,7 @@ function setup(ended = false) {
   let fail = false,
     revoked = false;
   let gate: Promise<void> | undefined;
-  const requests: { query: string; variables: Record<string, string>; role: string }[] = [];
+  const requests: { query: string; variables: Record<string, unknown>; role: string }[] = [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (_url, options: RequestInit) => {
@@ -49,8 +49,11 @@ function setup(ended = false) {
         await gate;
         if (fail) return Response.json({ errors: [{ message: "private database detail" }] });
         const adding = body.query.includes("mutation AddParticipant");
-        if (adding) enrolled.add(body.variables.userId);
-        else enrolled.delete(body.variables.userId);
+        const objects: { userId: string }[] = body.variables.objects ?? [body.variables];
+        for (const { userId } of objects) {
+          if (adding) enrolled.add(userId);
+          else enrolled.delete(userId);
+        }
         return Response.json({
           data: {
             [adding ? "insertRetroSessionParticipants" : "deleteRetroSessionParticipants"]: {
@@ -103,48 +106,35 @@ function setup(ended = false) {
 }
 
 describe("facilitator participant controls", () => {
-  it("starts collapsed and keeps a search and live count through toggles", async () => {
+  it("shows participants openly and adds everyone with one click", async () => {
     const app = setup(),
       user = userEvent.setup();
-    await screen.findByText("No participants yet.");
-    const toggle = screen.getByRole("button", { name: /^Participants/ });
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
-    expect(toggle.querySelector("svg.disclosure-chevron")).toHaveAttribute("aria-hidden", "true");
-    expect(screen.queryByRole("combobox", { name: "Add participant" })).not.toBeInTheDocument();
-    toggle.focus();
-    await user.keyboard("{Enter}");
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
-    const input = screen.getByRole("combobox", { name: "Add participant" });
-    await user.type(input, "Alice");
-    await user.click(toggle);
-    expect(screen.queryByRole("combobox", { name: "Add participant" })).not.toBeInTheDocument();
-    await user.click(toggle);
-    expect(input).toHaveValue("Alice");
-    await user.click(input);
-    await user.click(screen.getByRole("option", { name: /Alice Morgan/ }));
+    await screen.findByText("No one yet.");
+    const heading = screen.getByRole("heading", { name: /^Participants/ });
+    expect(heading).toHaveTextContent("0");
+    expect(screen.getByRole("combobox", { name: "Add participant" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Add all" }));
     await screen.findByRole("button", { name: "Remove alice@example.com" });
-    expect(toggle).toHaveTextContent("· 1");
-    await user.click(toggle);
-    await act(async () => {
-      await app.queries.invalidateQueries();
-    });
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
-    expect(toggle).toHaveTextContent("· 1");
+    expect(screen.getByRole("button", { name: "Remove bob@example.com" })).toBeInTheDocument();
+    expect(heading).toHaveTextContent("2");
+    expect(screen.queryByRole("button", { name: "Add all" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Add participant" })).not.toBeInTheDocument();
+    const mutations = app.requests.filter((r) => r.query.includes("mutation"));
+    expect(mutations.map((r) => r.variables)).toEqual([
+      {
+        objects: [
+          { sessionId: "session", userId: "alice" },
+          { sessionId: "session", userId: "bob" },
+        ],
+      },
+    ]);
     app.queries.clear();
   });
 
-  it.each([false, true])("explains participant access (ended=%s)", async (ended) => {
+  it.each([false, true])("adds and removes one participant (ended=%s)", async (ended) => {
     const app = setup(ended),
       user = userEvent.setup();
-    await screen.findByText("No participants yet.");
-    await user.click(screen.getByRole("button", { name: /^Participants/ }));
-    expect(
-      screen.getByText(
-        ended
-          ? "This session has ended: anyone you add can read everyone’s cards, authors, themes and follow-ups. Removing someone keeps their saved responses."
-          : "Choose who can join this retrospective. Removing someone keeps their saved responses.",
-      ),
-    ).toBeVisible();
+    await screen.findByText("No one yet.");
     const input = screen.getByRole("combobox", { name: "Add participant" });
     await user.click(input);
     expect(input.parentElement?.querySelector("svg.participant-search-chevron")).toHaveClass(
@@ -184,8 +174,8 @@ describe("facilitator participant controls", () => {
     await user.click(
       within(screen.getByRole("dialog")).getByRole("button", { name: "Remove alice@example.com" }),
     );
-    await screen.findByText("No participants yet.");
-    expect(screen.getByRole("button", { name: /^Participants/ })).toHaveFocus();
+    await screen.findByText("No one yet.");
+    expect(screen.getByRole("heading", { name: /^Participants/ })).toHaveFocus();
     expect(app.requests.every((r) => r.role === "facilitator")).toBe(true);
     const mutations = app.requests.filter((r) => r.query.includes("mutation"));
     expect(mutations.map((r) => r.variables)).toEqual([
@@ -199,8 +189,7 @@ describe("facilitator participant controls", () => {
   it("filters by email and supports arrow keys, Escape and Enter without leaving the input", async () => {
     const app = setup(),
       user = userEvent.setup();
-    await screen.findByText("No participants yet.");
-    await user.click(screen.getByRole("button", { name: /^Participants/ }));
+    await screen.findByText("No one yet.");
     const input = screen.getByRole("combobox", { name: "Add participant" });
     await user.click(input);
     await user.keyboard("{ArrowDown}");
@@ -227,8 +216,7 @@ describe("facilitator participant controls", () => {
   it("does not submit arbitrary text and closes when focus leaves the picker", async () => {
     const app = setup(),
       user = userEvent.setup();
-    await screen.findByText("No participants yet.");
-    await user.click(screen.getByRole("button", { name: /^Participants/ }));
+    await screen.findByText("No one yet.");
     const input = screen.getByRole("combobox", { name: "Add participant" });
     await user.type(input, "not-an-account");
     expect(screen.getByText("No matching participants.")).toBeVisible();
@@ -243,8 +231,7 @@ describe("facilitator participant controls", () => {
   it("guards duplicate selection while an add is pending", async () => {
     const app = setup(),
       user = userEvent.setup();
-    await screen.findByText("No participants yet.");
-    await user.click(screen.getByRole("button", { name: /^Participants/ }));
+    await screen.findByText("No one yet.");
     const release = app.hold();
     const input = screen.getByRole("combobox", { name: "Add participant" });
     await user.click(input);
@@ -261,8 +248,7 @@ describe("facilitator participant controls", () => {
   it("retains a failed search, sanitizes errors and clears a revoked roster", async () => {
     const app = setup(),
       user = userEvent.setup();
-    await screen.findByText("No participants yet.");
-    await user.click(screen.getByRole("button", { name: /^Participants/ }));
+    await screen.findByText("No one yet.");
     app.fail();
     const input = screen.getByRole("combobox", { name: "Add participant" });
     await user.type(input, "Alice");

@@ -32,20 +32,13 @@ export function Questions({
       <div className="section-heading">
         <h2 id="questions-title" tabIndex={-1}>
           Questions
+          {questions.length > 0 && <span className="count-badge">{questions.length}</span>}
         </h2>
-        <span className="small-label">Room to reflect</span>
       </div>
       {questions.length === 0 && (
-        <div className="empty-state">
-          <h3>The conversation starts here.</h3>
-          <p>
-            {ended
-              ? "No questions were added to this session."
-              : role === "facilitator"
-                ? "Add a question to give this retrospective a direction."
-                : "Your facilitator hasn’t added any questions yet."}
-          </p>
-        </div>
+        <p className="field-hint">
+          {ended ? "No questions were added to this session." : "No questions yet."}
+        </p>
       )}
       <ol className="question-list">
         {questions.map((question, index) => (
@@ -60,13 +53,13 @@ export function Questions({
         ))}
       </ol>
       {role === "facilitator" && (!locked || dirty) && (
-        <div className="editor-panel">
-          <h3>Add a question</h3>
+        <div className="add-question">
           <TextForm
-            label="New question"
-            multiline
+            label="Add a question"
+            draftKey="New question"
+            inline
             maximum={500}
-            submit="Add question"
+            submit="Add"
             disabled={locked}
             onDirty={setDirty}
             onSave={async (text) => {

@@ -235,8 +235,7 @@ section[tabindex]:focus {
   pointer-events: none;
 }
 .header-menu[open] > summary .disclosure-chevron,
-.ended-sessions[open] > summary .disclosure-chevron,
-.participants-toggle[aria-expanded="true"] .disclosure-chevron {
+.ended-sessions[open] > summary .disclosure-chevron {
   transform: rotate(180deg);
 }
 /* Shared presentation only; menus and searchable pickers keep their own semantics. */
@@ -821,15 +820,6 @@ h3 {
 .session-intro {
   padding-block: 1.5rem 0.5rem;
 }
-.session-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.75rem 1rem;
-}
-.session-meta .eyebrow {
-  margin: 0;
-}
 .session-intro h1 {
   font-size: clamp(2rem, 4vw, 3rem);
   line-height: 1.2;
@@ -841,18 +831,6 @@ h3 {
   color: hsl(var(--muted-foreground));
   font-size: 0.9rem;
   line-height: 1.7;
-}
-.session-participation {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: 0.75rem;
-  margin-block: 0.5rem 1rem;
-  line-height: 1.7;
-}
-.session-participation .quiet-link {
-  padding-block: 0.35rem;
-  min-height: 44px;
 }
 .workspace-heading {
   display: flex;
@@ -962,47 +940,130 @@ button.primary-link {
   font-size: 1.2rem;
   font-weight: 500;
 }
+/* Retro page: questions on the left, participants card on the right. */
+.session-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 18rem;
+  gap: 2.5rem;
+  align-items: start;
+}
+.session-aside {
+  position: sticky;
+  top: 1.5rem;
+  margin-top: 2.5rem;
+}
+@media (max-width: 900px) {
+  .session-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .session-aside {
+    position: static;
+    margin-top: 0;
+    order: -1;
+  }
+}
+.session-title-group {
+  display: flex;
+  flex: 1 1 20rem;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.count-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.4rem;
+  height: 1.4rem;
+  margin-left: 0.5rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background: hsl(var(--muted));
+  color: hsl(var(--muted-foreground));
+  font-size: 0.75rem;
+  font-weight: 500;
+  vertical-align: middle;
+}
+.add-all-button {
+  padding: 0.25rem 0.5rem;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: hsl(var(--primary));
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+.add-all-button:hover:not(:disabled) {
+  background: hsl(var(--primary) / 0.1);
+}
+.rename-session,
+.add-question {
+  margin-block: 0.5rem 1rem;
+}
+.add-question {
+  margin-top: 1.25rem;
+}
 .participants-panel {
-  margin-block: 1.5rem;
-  border-block: 1px solid hsl(var(--border));
+  padding: 1rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: 8px;
+  background: hsl(var(--paper));
+}
+.participants-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
 }
 .participants-panel h2 {
   margin: 0;
-  font-size: 1rem;
+  font-size: 0.95rem;
   font-weight: 500;
 }
-.participants-toggle {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  width: 100%;
-  min-height: 60px;
-  padding: 0.85rem 0.5rem;
+.participants-panel h2:focus {
+  outline: none;
+}
+.participants-panel .participant-list {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 0;
+  margin: 0 -0.5rem 0.75rem;
+}
+.participants-panel .participant-list li {
+  padding: 0.15rem 0 0.15rem 0.5rem;
   border: 0;
+  border-radius: 6px;
   background: transparent;
-  color: hsl(var(--foreground));
-  text-align: left;
 }
-.participants-toggle:hover {
-  color: hsl(var(--primary));
+.participants-panel .participant-list li:hover {
+  background: hsl(var(--accent));
 }
-.participants-toggle:focus-visible {
-  outline-offset: -2px;
+.participants-panel .participant-list .icon-button {
+  flex-basis: 32px;
+  width: 32px;
+  height: 32px;
 }
-.participants-manage {
-  margin-left: auto;
-  color: hsl(var(--muted-foreground));
-  font-size: 0.8rem;
-  font-weight: 400;
+/* Remove shows on hover where there is a mouse; touch screens always show it. */
+@media (hover: hover) {
+  .participants-panel .participant-list .icon-button {
+    opacity: 0;
+  }
+  .participants-panel .participant-list li:hover .icon-button,
+  .participants-panel .participant-list .icon-button:focus-visible {
+    opacity: 1;
+  }
 }
-.participants-content {
-  padding: 0 0.5rem 1.5rem;
+.participants-panel .participant-avatar {
+  width: 26px;
+  height: 26px;
+  font-size: 0.62rem;
 }
-.participants-description {
-  color: hsl(var(--muted-foreground));
-  font-size: 0.85rem;
-  line-height: 1.7;
-  margin: 0;
+.participants-panel .text-form.participant-picker-field {
+  max-width: none;
+}
+.participants-panel .participant-picker .participant-search input {
+  min-height: 36px;
+  padding-block: 0.5rem;
 }
 .participant-avatar {
   display: grid;
@@ -1391,12 +1452,15 @@ button.primary-link {
   margin-block: 1rem;
 }
 .session-title-row h1 {
-  flex: 1 1 24rem;
   margin: 0;
   overflow-wrap: anywhere;
 }
 .session-title-row .title-actions {
   margin-left: auto;
+  gap: 0.25rem;
+}
+.session-title-row .title-actions .secondary-button {
+  margin-right: 0.5rem;
 }
 .empty-state {
   padding: 2.5rem 1.5rem;

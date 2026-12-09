@@ -58,7 +58,9 @@ export function ParticipantPicker({
 
   return (
     <div className="text-form participant-picker-field">
-      <label htmlFor={id}>Add participant</label>
+      <label htmlFor={id} className="sr-only">
+        Add participant
+      </label>
       <div className="participant-picker" ref={container}>
         <div className="participant-search">
           <svg
@@ -78,7 +80,7 @@ export function ParticipantPicker({
             role="combobox"
             type="text"
             autoComplete="off"
-            placeholder="Search by name or email…"
+            placeholder="Add people…"
             value={search}
             readOnly={busy}
             aria-disabled={busy}
@@ -178,7 +180,7 @@ export function ParticipantPicker({
           </div>
         )}
       </div>
-      <p id={`${id}-hint`} className="field-hint">
+      <p id={`${id}-hint`} className="sr-only">
         Choose an account to add them. New participants need a verified account.
       </p>
       {error && (

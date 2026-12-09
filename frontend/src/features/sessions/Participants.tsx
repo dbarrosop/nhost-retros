@@ -1,11 +1,11 @@
-import { useId, useRef, useState } from "react";
-import { DisclosureChevron } from "../../components/DisclosureChevron";
+import { useId, useRef } from "react";
 import { ParticipantAvatar } from "../../components/ParticipantAvatar";
 import { readFailed, useRetroQuery } from "../../lib/retro-api";
 import { ConfirmAction, useChange } from "./controls";
 import { ParticipantPicker } from "./ParticipantPicker";
 import {
   addParticipant,
+  addParticipants,
   type ParticipantsResult,
   participantsQuery,
   removeParticipant,
@@ -20,8 +20,7 @@ export function Participants({ sessionId, ended }: { sessionId: string; ended: b
   );
   const change = useChange("facilitator");
   const headingId = useId();
-  const [expanded, setExpanded] = useState(false);
-  const toggle = useRef<HTMLButtonElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const session = query.data?.retroSessions[0];
   const participants = session?.participants ?? [];
   const available = (query.data?.retroParticipantAccounts ?? []).filter(
@@ -30,43 +29,42 @@ export function Participants({ sessionId, ended }: { sessionId: string; ended: b
   const busy = query.isError || change.isPending;
   return (
     <section className="participants-panel" aria-labelledby={headingId}>
-      <h2 id={headingId}>
-        <button
-          ref={toggle}
-          className="participants-toggle"
-          type="button"
-          aria-expanded={expanded}
-          aria-controls={`${headingId}-content`}
-          onClick={() => setExpanded((current) => !current)}
-        >
-          <span>Participants</span>
-          <span className="small-label">
-            {query.isPending
-              ? "Loading…"
-              : query.isError || !session
-                ? "Unavailable"
-                : `· ${participants.length}`}
-          </span>
-          <span className="participants-manage" aria-hidden="true">
-            Manage
-          </span>
-          <DisclosureChevron />
-        </button>
-      </h2>
+      <div className="participants-header">
+        <h2 id={headingId} ref={heading} tabIndex={-1}>
+          Participants
+          {session && <span className="count-badge">{participants.length}</span>}
+        </h2>
+        {session && available.length > 0 && (
+          <button
+            className="add-all-button"
+            type="button"
+            disabled={busy}
+            onClick={() =>
+              change.mutateAsync({
+                query: addParticipants,
+                variables: {
+                  objects: available.map((account) => ({ sessionId, userId: account.id })),
+                },
+                field: "insertRetroSessionParticipants",
+              })
+            }
+          >
+            Add all
+          </button>
+        )}
+      </div>
       {query.isError && <p role="alert">{readFailed}</p>}
-      <div id={`${headingId}-content`} hidden={!expanded} className="participants-content">
-        <p className="participants-description">
-          {ended
-            ? "This session has ended: anyone you add can read everyone’s cards, authors, themes and follow-ups. Removing someone keeps their saved responses."
-            : "Choose who can join this retrospective. Removing someone keeps their saved responses."}
+      {query.isPending ? (
+        <p role="status" className="field-hint">
+          Loading participants…
         </p>
-        {query.isPending ? (
-          <p role="status">Loading participants…</p>
-        ) : query.isError ? null : !session ? (
-          <p>Session unavailable.</p>
-        ) : (
-          <>
-            {participants.length === 0 && <p className="field-hint">No participants yet.</p>}
+      ) : query.isError ? null : !session ? (
+        <p className="field-hint">Session unavailable.</p>
+      ) : (
+        <>
+          {participants.length === 0 ? (
+            <p className="field-hint">No one yet.</p>
+          ) : (
             <ul className="participant-list" aria-label="Session participants">
               {participants.map(({ userId, account }) => {
                 const name = account?.displayName || account?.email || "Unavailable account";
@@ -75,14 +73,9 @@ export function Participants({ sessionId, ended }: { sessionId: string; ended: b
                     <div className="participant-identity">
                       <ParticipantAvatar name={name} />
                       <span className="participant-label">
-                        <span className="participant-name" title={name}>
+                        <span className="participant-name" title={account?.email ?? name}>
                           {name}
                         </span>
-                        {account && (
-                          <span className="participant-email" title={account.email}>
-                            {account.email}
-                          </span>
-                        )}
                       </span>
                     </div>
                     <ConfirmAction
@@ -95,7 +88,7 @@ export function Participants({ sessionId, ended }: { sessionId: string; ended: b
                           : "They will lose access to this session and their cards. Their saved responses will remain visible to facilitators."
                       }
                       disabled={busy}
-                      afterConfirm={() => toggle.current?.focus()}
+                      afterConfirm={() => heading.current?.focus()}
                       onConfirm={() =>
                         change.mutateAsync({
                           query: removeParticipant,
@@ -108,6 +101,8 @@ export function Participants({ sessionId, ended }: { sessionId: string; ended: b
                 );
               })}
             </ul>
+          )}
+          {available.length > 0 && (
             <ParticipantPicker
               accounts={available}
               disabled={busy}
@@ -119,9 +114,9 @@ export function Participants({ sessionId, ended }: { sessionId: string; ended: b
                 })
               }
             />
-          </>
-        )}
-      </div>
+          )}
+        </>
+      )}
     </section>
   );
 }

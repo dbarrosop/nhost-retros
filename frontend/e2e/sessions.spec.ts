@@ -71,11 +71,11 @@ test("participants browse; trusted facilitators manage questions and permanently
     await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
     await page.getByRole("button", { name: "Rename session", exact: true }).click();
     await page.getByLabel("Rename session", { exact: true }).fill(`${name} · October`);
-    await page.getByRole("button", { name: "Save name", exact: true }).click();
+    await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name: `${name} · October` })).toBeVisible();
     const sessionId = new URL(page.url()).pathname.split("/").at(-1);
-    await page.getByLabel("New question", { exact: true }).fill("What gave us energy?");
-    await page.getByRole("button", { name: "Add question", exact: true }).click();
+    await page.getByLabel("Add a question", { exact: true }).fill("What gave us energy?");
+    await page.getByRole("button", { name: "Add", exact: true }).click();
     await expect(page.getByRole("heading", { name: "What gave us energy?" })).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Delete session", exact: true }),
@@ -88,8 +88,8 @@ test("participants browse; trusted facilitators manage questions and permanently
     await expect(
       page.getByRole("heading", { name: "What helped us do our best work?" }),
     ).toBeVisible();
-    await page.getByLabel("New question", { exact: true }).fill("Temporary question");
-    await page.getByRole("button", { name: "Add question", exact: true }).click();
+    await page.getByLabel("Add a question", { exact: true }).fill("Temporary question");
+    await page.getByRole("button", { name: "Add", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Temporary question" })).toBeVisible();
     await page.getByRole("button", { name: "Delete question 2", exact: true }).click();
     const deletion = page.getByRole("dialog", { name: "Delete this question?" });
@@ -110,13 +110,7 @@ test("participants browse; trusted facilitators manage questions and permanently
     // An unlisted account cannot open a known session URL.
     await reader.goto(`/sessions/${sessionId}`);
     await expect(reader.getByRole("heading", { name: "Session unavailable" })).toBeVisible();
-    await page.getByRole("button", { name: /^Participants/ }).click();
-    await expect(
-      page.getByText(
-        "Choose who can join this retrospective. Removing someone keeps their saved responses.",
-        { exact: true },
-      ),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^Participants/ })).toBeVisible();
     await page
       .getByRole("combobox", { name: "Add participant", exact: true })
       .fill(participant.email);
@@ -165,12 +159,6 @@ test("participants browse; trusted facilitators manage questions and permanently
     await expect(
       page.getByRole("button", { name: /End session|Rename session|Delete question/ }),
     ).not.toBeVisible();
-    await expect(
-      page.getByText(
-        "This session has ended: anyone you add can read everyone’s cards, authors, themes and follow-ups. Removing someone keeps their saved responses.",
-        { exact: true },
-      ),
-    ).toBeVisible();
     for (const view of [page, reader, stale])
       expect(
         await view.evaluate(
