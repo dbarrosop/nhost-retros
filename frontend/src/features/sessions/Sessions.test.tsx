@@ -641,7 +641,7 @@ describe("authorized retrospective workspace", () => {
   it("shows a moved improvement as inactive with the retro it went to", async () => {
     const app = setup(true, `/sessions/${sessionId}`, false, false, undefined, true);
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("tab", { name: "What can we do to improve?" }));
+    await user.click(await screen.findByRole("tab", { name: "Improvements" }));
     const improvements = await screen.findByRole("region", { name: "Facilitator’s improvements" });
     const moved = within(improvements).getByText("Fix flaky deploys").closest("article");
     if (!moved) throw new Error("Missing moved item");
@@ -665,7 +665,7 @@ describe("authorized retrospective workspace", () => {
       "facilitator",
     );
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("tab", { name: "What can we do to improve?" }));
+    await user.click(await screen.findByRole("tab", { name: "Improvements" }));
     const improvements = await screen.findByRole("region", { name: "Facilitator’s improvements" });
     await user.click(
       await within(improvements).findByLabelText("Move to another retro: Publish release notes"),
@@ -694,7 +694,7 @@ describe("authorized retrospective workspace", () => {
       "facilitator",
     );
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("tab", { name: "What can we do to improve?" }));
+    await user.click(await screen.findByRole("tab", { name: "Improvements" }));
     const improvements = await screen.findByRole("region", { name: "Facilitator’s improvements" });
     const notes = within(improvements).getByText("Publish release notes").closest("article");
     if (!notes) throw new Error("Missing improvement");
@@ -1060,7 +1060,7 @@ describe("wall board", () => {
     const user = userEvent.setup();
     const tabs = await screen.findByRole("tablist", { name: "Questions" });
     expect(within(tabs).getAllByRole("tab")).toHaveLength(reflectionQuestions.length + 1);
-    expect(within(tabs).getByRole("tab", { name: /What can we do to improve/ })).toBeVisible();
+    expect(within(tabs).getByRole("tab", { name: "Improvements" })).toBeVisible();
     const mine = await screen.findByRole("region", { name: "Your cards" });
     expect(within(mine).getByText("A saved card")).toBeVisible();
     const input = screen.getByRole("textbox", { name: "Your answer" });
@@ -1081,6 +1081,17 @@ describe("wall board", () => {
     expect(
       await screen.findByRole("heading", { name: reflectionQuestions[1]?.text, level: 2 }),
     ).toBeVisible();
+    app.queries.clear();
+  });
+
+  it("shows short tabs and an empty screen before anyone answers", async () => {
+    const app = setup(false, `/sessions/${sessionId}`, false, false, reflectionQuestions);
+    const tabs = await screen.findByRole("tablist", { name: "Questions" });
+    const first = within(tabs).getAllByRole("tab")[0] as HTMLElement;
+    expect(first).toHaveTextContent(/^Question 1/);
+    expect(first).toHaveAttribute("title", reflectionQuestions[0]?.text);
+    expect(await screen.findByText("No answers yet")).toBeVisible();
+    expect(screen.getByText(/write below and press Enter/)).toBeVisible();
     app.queries.clear();
   });
 
@@ -1120,7 +1131,7 @@ describe("wall board", () => {
   it("lets everyone add improvements, grouped by person; only facilitators tick them", async () => {
     const app = setup(false, `/sessions/${sessionId}`, false, false, undefined, true);
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("tab", { name: "What can we do to improve?" }));
+    await user.click(await screen.findByRole("tab", { name: "Improvements" }));
     const group = await screen.findByRole("region", { name: "Facilitator’s improvements" });
     expect(within(group).getByText("Publish release notes")).toBeVisible();
     expect(within(group).getByText(/Moved to/)).toBeVisible();
@@ -1152,7 +1163,7 @@ describe("wall board", () => {
     const user = userEvent.setup();
     await screen.findByRole("tablist", { name: "Questions" });
     expect(screen.queryByRole("link", { name: /Edit retro/ })).toBeNull();
-    await user.click(screen.getByRole("tab", { name: "What can we do to improve?" }));
+    await user.click(screen.getByRole("tab", { name: "Improvements" }));
     const group = await screen.findByRole("region", { name: "Facilitator’s improvements" });
     expect(within(group).queryByRole("checkbox")).toBeNull();
     expect(within(group).queryByText("Move to…")).toBeNull();
@@ -1172,7 +1183,7 @@ describe("wall board", () => {
       "facilitator",
     );
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("tab", { name: "What can we do to improve?" }));
+    await user.click(await screen.findByRole("tab", { name: "Improvements" }));
     const group = await screen.findByRole("region", { name: "Facilitator’s improvements" });
     const tick = within(group).getByRole("checkbox", { name: "Done" });
     expect(

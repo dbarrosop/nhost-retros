@@ -16,6 +16,7 @@ import {
 import { FromLastRetro, MovedTo, MoveTo } from "../improvements/Improvements";
 import { ConfirmAction, useChange } from "../sessions/controls";
 import { CardInput } from "./CardInput";
+import { WallEmpty } from "./WallEmpty";
 
 type Group = { id: string; name: string; email?: string; items: Improvement[] };
 const earlier = "earlier";
@@ -79,9 +80,14 @@ export function ImprovementsWall({
           </div>
         )}
         {query.isSuccess && list.length === 0 && (
-          <p className="field-hint wall-hint">
-            {canAdd ? "No improvements yet. Add the first one below." : "No improvements."}
-          </p>
+          <WallEmpty
+            title={canAdd ? "No improvements yet" : "No improvements"}
+            text={
+              canAdd
+                ? "What could the team do better? Write it below and press Enter."
+                : "Nobody added an improvement to this retro."
+            }
+          />
         )}
         <div className="wall-groups">
           {list.map((group) => {

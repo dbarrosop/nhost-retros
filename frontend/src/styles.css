@@ -3329,3 +3329,55 @@ body:has(.wall) .site-header {
   margin-top: 0.25rem;
   padding: 0 1.5rem;
 }
+
+/* Empty tab: centered in the free space above the input. */
+.wall-empty-state {
+  display: grid;
+  justify-items: center;
+  gap: 0.4rem;
+  max-width: 26rem;
+  margin: clamp(2rem, 10vh, 6rem) auto 0;
+  text-align: center;
+}
+.wall-empty-icon {
+  margin-bottom: 0.5rem;
+  color: hsl(var(--muted-foreground) / 0.6);
+}
+.wall-empty-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.wall-empty-text {
+  margin: 0;
+  color: hsl(var(--muted-foreground));
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+/* One header row (Rui, 2026-12-09): name and state, the tabs, then Edit. */
+.wall-title {
+  align-items: stretch;
+  gap: 1.5rem;
+  min-height: 52px;
+  padding-block: 0;
+}
+.wall-title .wall-name,
+.wall-title .wall-edit {
+  align-self: center;
+}
+.wall-title .wall-name {
+  flex-shrink: 1;
+  max-width: 40%;
+}
+.wall-title .wall-tabs {
+  flex: 1;
+  align-items: stretch;
+  margin: 0;
+  padding: 0;
+}
+.wall-title .wall-tab {
+  padding-block: 0;
+  border-bottom-width: 2px;
+  margin-bottom: -1px;
+}

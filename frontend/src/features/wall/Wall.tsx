@@ -19,6 +19,7 @@ import { ConfirmAction, useChange } from "../sessions/controls";
 import { CardInput } from "./CardInput";
 import { ImprovementsWall } from "./ImprovementsWall";
 import { Votes } from "./Votes";
+import { WallEmpty } from "./WallEmpty";
 
 const improvementsTab = "improvements";
 
@@ -70,6 +71,31 @@ export function Wall({
               {ended ? "Ended" : "Active"}
             </span>
           </div>
+          <div className="wall-tabs" role="tablist" aria-label="Questions">
+            {questions.map((question, index) => (
+              <QuestionTab
+                key={question.id}
+                question={question}
+                number={index + 1}
+                selected={tab === question.id}
+                onSelect={() => setTab(question.id)}
+              />
+            ))}
+            {questions.length > 0 && (
+              <button
+                type="button"
+                role="tab"
+                id={`tab-${improvementsTab}`}
+                aria-selected={tab === improvementsTab}
+                aria-controls="wall-panel"
+                className="wall-tab"
+                title="What can we do to improve?"
+                onClick={() => setTab(improvementsTab)}
+              >
+                Improvements
+              </button>
+            )}
+          </div>
           {facilitator && (
             <Link
               className="secondary-button wall-edit"
@@ -79,30 +105,6 @@ export function Wall({
               <ActionIcon name="edit" />
               Edit retro
             </Link>
-          )}
-        </div>
-        <div className="wall-tabs" role="tablist" aria-label="Questions">
-          {questions.map((question, index) => (
-            <QuestionTab
-              key={question.id}
-              question={question}
-              number={index + 1}
-              selected={tab === question.id}
-              onSelect={() => setTab(question.id)}
-            />
-          ))}
-          {questions.length > 0 && (
-            <button
-              type="button"
-              role="tab"
-              id={`tab-${improvementsTab}`}
-              aria-selected={tab === improvementsTab}
-              aria-controls="wall-panel"
-              className="wall-tab"
-              onClick={() => setTab(improvementsTab)}
-            >
-              What can we do to improve?
-            </button>
           )}
         </div>
       </header>
@@ -165,9 +167,10 @@ function QuestionTab({
       title={question.text}
       onClick={onSelect}
     >
-      <span className="sr-only">Question {number}: </span>
-      <span className="wall-tab-text">{question.text}</span>
-      {count !== undefined && <span className="count-badge">{count}</span>}
+      {/* Short label; the full question is the big title below (and the hover). */}
+      <span className="wall-tab-text">Question {number}</span>
+      <span className="sr-only">: {question.text}</span>
+      {!!count && <span className="count-badge">{count}</span>}
     </button>
   );
 }
@@ -225,11 +228,14 @@ function QuestionWall({
         {query.isPending && <p role="status">Loading cards…</p>}
         {query.isError && <p role="alert">{readFailed}</p>}
         {query.isSuccess && list.length === 0 && (
-          <p className="field-hint wall-hint">
-            {locked
-              ? "No cards for this question."
-              : "No cards yet. Cards show up here as people write."}
-          </p>
+          <WallEmpty
+            title={locked ? "No answers" : "No answers yet"}
+            text={
+              locked
+                ? "Nobody answered this question."
+                : "Be the first: write below and press Enter. Everyone's answers show up here as they write."
+            }
+          />
         )}
         <div className="wall-groups">
           {list.map((group) => (
