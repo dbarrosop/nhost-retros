@@ -23,14 +23,12 @@ const improvementsTab = "improvements";
 export function Wall({
   sessionId,
   name,
-  createdAt,
   questions,
   ended,
   readOnly,
 }: {
   sessionId: string;
   name: string;
-  createdAt: string;
   questions: Question[];
   ended: boolean;
   readOnly: boolean;
@@ -114,12 +112,7 @@ export function Wall({
       ) : active ? (
         <QuestionWall key={active.id} question={active} ended={ended} readOnly={readOnly} />
       ) : (
-        <ImprovementsWall
-          sessionId={sessionId}
-          createdAt={createdAt}
-          ended={ended}
-          readOnly={readOnly}
-        />
+        <ImprovementsWall sessionId={sessionId} readOnly={readOnly} />
       )}
     </div>
   );

@@ -714,3 +714,15 @@ tables for themes and follow-ups and the live room worker are untouched.
   card's "Move to group" menu; dropping on the dashed area starts a new group.
 - "By person / By topic" switches the view; "Ungroup" removes all groups.
 - The bottom input shows the question as its prompt ("What went well…").
+
+## Improvements are a plain to-do list (Rui, 2026-12-09)
+
+- The Improvements tab is one list with a checkbox per item: open first, then
+  done, then items a newer retro took over. No cards and no grouping by person.
+- Only the facilitator writes and ticks them (after reading the groups),
+  also after the retro ends. Participants see the list and its ticks.
+- Creating a retro brings along everything still unfinished from earlier
+  retros, tagged "From <retro>"; the originals show "Moved to <retro>". The
+  manual Bring over and Move to are gone.
+- Left as is on the server: participants may still add their own improvements
+  there; the app no longer offers it.

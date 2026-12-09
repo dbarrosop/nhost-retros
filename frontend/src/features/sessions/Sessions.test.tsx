@@ -200,71 +200,73 @@ function setup(
       return failedRead || (failedSessionRead && body.query.includes("query Session("))
         ? Response.json({ errors: [{ message: "private engine details" }] })
         : Response.json({
-            data: body.query.includes("query ParticipantAccounts")
-              ? {
-                  retroParticipantAccounts: [
-                    { id: "bob", displayName: "Bob", email: "bob@example.com" },
-                  ],
-                }
-              : body.query.includes("query QuestionTopics")
-                ? topics
-                : body.query.includes("QuestionAnswers")
-                  ? {
-                      retroAnswers: answers.get(body.variables.questionId) ?? [],
-                    }
-                  : body.query.includes("query QuestionBoard(")
+            data: body.query.includes("query UnfinishedImprovements")
+              ? { retroImprovements: [{ id: "old-1", text: "Fix flaky deploys" }] }
+              : body.query.includes("query ParticipantAccounts")
+                ? {
+                    retroParticipantAccounts: [
+                      { id: "bob", displayName: "Bob", email: "bob@example.com" },
+                    ],
+                  }
+                : body.query.includes("query QuestionTopics")
+                  ? topics
+                  : body.query.includes("QuestionAnswers")
                     ? {
-                        retroQuestions: [
-                          {
-                            id: questionId,
-                            topics: [{ id: "keep", name: "Keep" }],
-                            answers: (answers.get(questionId) ?? []).map((answer) => ({
-                              ...answer,
-                              author: {
-                                id: "alice",
-                                displayName: "Alice",
-                                email: "alice@example.com",
-                              },
-                              assignment: { topicId: "keep" },
-                            })),
-                          },
-                        ],
+                        retroAnswers: answers.get(body.variables.questionId) ?? [],
                       }
-                    : /query (QuestionFollowUps|ParticipantFollowUps)\(/.test(body.query)
+                    : body.query.includes("query QuestionBoard(")
                       ? {
                           retroQuestions: [
                             {
                               id: questionId,
-                              followUps: record.questions[0]?.followUps ?? [],
-                              session: { participants: [] },
+                              topics: [{ id: "keep", name: "Keep" }],
+                              answers: (answers.get(questionId) ?? []).map((answer) => ({
+                                ...answer,
+                                author: {
+                                  id: "alice",
+                                  displayName: "Alice",
+                                  email: "alice@example.com",
+                                },
+                                assignment: { topicId: "keep" },
+                              })),
                             },
                           ],
                         }
-                      : {
-                          retroSessions: [
-                            record,
-                            ...(withEndedSession && body.query.includes("query Sessions")
-                              ? [
-                                  {
-                                    id: "33333333-3333-4333-8333-333333333333",
-                                    name: "September retrospective",
-                                    ended: true,
-                                    createdAt: "2026-09-01T00:00:00Z",
-                                  },
-                                ]
-                              : []),
-                            ...(withFollowUp && body.query.includes("query Sessions")
-                              ? [
-                                  {
-                                    id: "44444444-4444-4444-8444-444444444444",
-                                    name: "November retrospective",
-                                    ended: false,
-                                    createdAt: "2026-11-01T00:00:00Z",
-                                  },
-                                ]
-                              : []),
-                          ],
-                        },
+                      : /query (QuestionFollowUps|ParticipantFollowUps)\(/.test(body.query)
+                        ? {
+                            retroQuestions: [
+                              {
+                                id: questionId,
+                                followUps: record.questions[0]?.followUps ?? [],
+                                session: { participants: [] },
+                              },
+                            ],
+                          }
+                        : {
+                            retroSessions: [
+                              record,
+                              ...(withEndedSession && body.query.includes("query Sessions")
+                                ? [
+                                    {
+                                      id: "33333333-3333-4333-8333-333333333333",
+                                      name: "September retrospective",
+                                      ended: true,
+                                      createdAt: "2026-09-01T00:00:00Z",
+                                    },
+                                  ]
+                                : []),
+                              ...(withFollowUp && body.query.includes("query Sessions")
+                                ? [
+                                    {
+                                      id: "44444444-4444-4444-8444-444444444444",
+                                      name: "November retrospective",
+                                      ended: false,
+                                      createdAt: "2026-11-01T00:00:00Z",
+                                    },
+                                  ]
+                                : []),
+                            ],
+                          },
           });
     }),
   );
@@ -575,6 +577,12 @@ describe("authorized retrospective workspace", () => {
           { sessionId: "new-session", userId: "bob" },
         ],
       },
+      // What earlier retros left unfinished comes along, marked as moved there.
+      {
+        sessionId: "new-session",
+        ids: ["old-1"],
+        copies: [{ sessionId: "new-session", text: "Fix flaky deploys" }],
+      },
     ]);
     app.queries.clear();
   });
@@ -613,18 +621,17 @@ describe("authorized retrospective workspace", () => {
     const app = setup(true, `/sessions/${sessionId}`, false, false, undefined, true);
     const user = userEvent.setup();
     await user.click(await screen.findByRole("tab", { name: "Improvements" }));
-    const improvements = await screen.findByRole("region", { name: "Facilitator’s improvements" });
-    const moved = within(improvements).getByText("Fix flaky deploys").closest("article");
+    const list = await screen.findByRole("list", { name: "Improvements" });
+    const moved = within(list).getByText("Fix flaky deploys").closest("li");
     if (!moved) throw new Error("Missing moved item");
-    expect(within(moved).queryByRole("checkbox")).toBeNull();
-    expect(within(moved).queryByText("Move to…")).toBeNull();
+    expect(within(moved).getByRole("checkbox")).toBeDisabled();
     expect(within(moved).queryByRole("button", { name: "Edit improvement" })).toBeNull();
     expect(
       await within(moved).findByRole("link", { name: "November retrospective" }),
     ).toHaveAttribute("href", "/sessions/44444444-4444-4444-8444-444444444444");
     app.queries.clear();
   });
-  it("moves an unfinished improvement to another open retro", async () => {
+  it("lets facilitators add and tick improvements in a plain list", async () => {
     const app = setup(
       true,
       `/sessions/${sessionId}`,
@@ -637,57 +644,23 @@ describe("authorized retrospective workspace", () => {
     );
     const user = userEvent.setup();
     await user.click(await screen.findByRole("tab", { name: "Improvements" }));
-    const improvements = await screen.findByRole("region", { name: "Facilitator’s improvements" });
-    await user.click(
-      await within(improvements).findByLabelText("Move to another retro: Publish release notes"),
-    );
-    await user.click(await screen.findByRole("button", { name: "November retrospective" }));
-    await waitFor(() =>
-      expect(
-        app.requests.find((r) => r.query.includes("mutation BringOverImprovement"))?.variables,
-      ).toEqual({
-        id: "improvement",
-        sessionId: "44444444-4444-4444-8444-444444444444",
-        text: "Publish release notes",
-      }),
-    );
-    app.queries.clear();
-  });
-  it("lets facilitators add, tick and bring over improvements on the board", async () => {
-    const app = setup(
-      true,
-      `/sessions/${sessionId}`,
-      false,
-      false,
-      undefined,
-      true,
-      false,
-      "facilitator",
-    );
-    const user = userEvent.setup();
-    await user.click(await screen.findByRole("tab", { name: "Improvements" }));
-    const improvements = await screen.findByRole("region", { name: "Facilitator’s improvements" });
-    const notes = within(improvements).getByText("Publish release notes").closest("article");
-    if (!notes) throw new Error("Missing improvement");
-    await user.click(within(notes).getByRole("checkbox", { name: "Done" }));
+    const list = await screen.findByRole("list", { name: "Improvements" });
+    expect(screen.getByText("0 of 1 done")).toBeVisible();
+    await user.click(within(list).getByRole("checkbox", { name: "Publish release notes" }));
     await user.type(
       screen.getByRole("textbox", { name: "Add an improvement" }),
       "Ship smaller PRs{Enter}",
     );
-    await user.click(
-      (await screen.findAllByRole("button", { name: "Bring over" }))[0] as HTMLElement,
-    );
     await waitFor(() =>
-      expect(app.requests.some((r) => r.query.includes("mutation BringOverImprovement"))).toBe(
-        true,
-      ),
+      expect(app.requests.some((r) => r.query.includes("mutation AddImprovement"))).toBe(true),
     );
     const mutations = app.requests.filter((r) => r.query.includes("mutation"));
     expect(mutations.map((r) => r.variables)).toEqual([
       { id: "improvement", done: true },
       { sessionId, text: "Ship smaller PRs" },
-      { id: "improvement", sessionId, text: "Publish release notes" },
     ]);
+    expect(screen.queryByRole("button", { name: "Bring over" })).toBeNull();
+    expect(screen.queryByText("Move to…")).toBeNull();
     app.queries.clear();
   });
   it.each([
@@ -1066,27 +1039,18 @@ describe("wall board", () => {
     app.queries.clear();
   });
 
-  it("lets everyone add improvements, grouped by person; only facilitators tick them", async () => {
+  it("shows participants the list without adding or ticking", async () => {
     const app = setup(false, `/sessions/${sessionId}`, false, false, undefined, true);
     const user = userEvent.setup();
     await user.click(await screen.findByRole("tab", { name: "Improvements" }));
-    const group = await screen.findByRole("region", { name: "Facilitator’s improvements" });
-    expect(within(group).getByText("Publish release notes")).toBeVisible();
-    expect(within(group).getByText(/Moved to/)).toBeVisible();
-    expect(within(group).queryByRole("checkbox")).toBeNull();
-    expect(within(group).queryByRole("button", { name: /Delete improvement/ })).toBeNull();
-    await user.type(
-      screen.getByRole("textbox", { name: "Add an improvement" }),
-      "Pair on reviews{Enter}",
-    );
-    await waitFor(() =>
-      expect(
-        app.requests.find((r) => r.query.includes("mutation AddImprovement"))?.variables,
-      ).toEqual({ sessionId, text: "Pair on reviews" }),
-    );
+    const list = await screen.findByRole("list", { name: "Improvements" });
+    expect(within(list).getByText("Publish release notes")).toBeVisible();
+    expect(within(list).getByText(/Moved to/)).toBeVisible();
+    for (const tick of within(list).getAllByRole("checkbox")) expect(tick).toBeDisabled();
+    expect(within(list).queryByRole("button", { name: /Delete improvement/ })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Add an improvement" })).toBeNull();
     app.queries.clear();
   });
-
   it("switches view in place on the board, without leaving it", async () => {
     const app = setup(
       true,
@@ -1128,37 +1092,10 @@ describe("wall board", () => {
     await screen.findByRole("tablist", { name: "Questions" });
     expect(screen.queryByRole("link", { name: /Edit retro/ })).toBeNull();
     await user.click(screen.getByRole("tab", { name: "Improvements" }));
-    const group = await screen.findByRole("region", { name: "Facilitator’s improvements" });
-    expect(within(group).queryByRole("checkbox")).toBeNull();
-    expect(within(group).queryByText("Move to…")).toBeNull();
-    expect(within(group).queryByRole("button", { name: /Delete improvement/ })).toBeNull();
-    app.queries.clear();
-  });
-
-  it("gives facilitators the done tick and Move to on the improvements wall", async () => {
-    const app = setup(
-      true,
-      `/sessions/${sessionId}`,
-      false,
-      false,
-      undefined,
-      true,
-      false,
-      "facilitator",
-    );
-    const user = userEvent.setup();
-    await user.click(await screen.findByRole("tab", { name: "Improvements" }));
-    const group = await screen.findByRole("region", { name: "Facilitator’s improvements" });
-    const tick = within(group).getByRole("checkbox", { name: "Done" });
-    expect(
-      within(group).getByLabelText("Move to another retro: Publish release notes"),
-    ).toBeVisible();
-    await user.click(tick);
-    await waitFor(() =>
-      expect(
-        app.requests.find((r) => r.query.includes("mutation SetImprovementDone"))?.variables,
-      ).toEqual({ id: "improvement", done: true }),
-    );
+    const list = await screen.findByRole("list", { name: "Improvements" });
+    for (const tick of within(list).getAllByRole("checkbox")) expect(tick).toBeDisabled();
+    expect(within(list).queryByRole("button", { name: /Delete improvement/ })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Add an improvement" })).toBeNull();
     app.queries.clear();
   });
 });

@@ -16,7 +16,6 @@ export function Questions(props: {
     <Wall
       sessionId={props.sessionId}
       name={props.name ?? ""}
-      createdAt={props.createdAt ?? ""}
       questions={props.questions}
       ended={props.ended}
       readOnly={props.readOnly ?? false}

@@ -2,6 +2,7 @@ import { useBlocker, useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { useAuth } from "../../lib/auth";
 import { changeFailed, useRetroApi, useRetroQuery } from "../../lib/retro-api";
+import { carryOver, unfinishedQuery } from "../improvements/api";
 import { addQuestion } from "../questions/api";
 import { useSessions } from "./api";
 import { Confirmation } from "./controls";
@@ -78,6 +79,18 @@ export function NewRetro() {
       if (members.size > 0)
         await api.request(addParticipants, {
           objects: [...members].map((userId) => ({ sessionId, userId })),
+        });
+      // Everything still open from earlier retros comes along, so nobody has to
+      // go back and tick old retros. The originals are marked as moved here.
+      const open = await api.request<{ retroImprovements: { id: string; text: string }[] }>(
+        unfinishedQuery,
+        { sessionId },
+      );
+      if (open.retroImprovements.length > 0)
+        await api.request(carryOver, {
+          sessionId,
+          ids: open.retroImprovements.map((item) => item.id),
+          copies: open.retroImprovements.map((item) => ({ sessionId, text: item.text })),
         });
       await api.invalidate();
       saved.current = true;
