@@ -1,18 +1,22 @@
-import { useRef, useState } from "react";
-import { IconButton } from "../../components/IconButton";
+import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../../lib/auth";
-import { useDrafts } from "../../lib/drafts";
 import { readFailed, useRetroQuery } from "../../lib/retro-api";
-import { ConfirmAction, TextForm, useChange } from "../sessions/controls";
+import { personTone } from "../board/AnswerCard";
+import { CardAuthor } from "../board/CardAuthor";
+import { useChange } from "../sessions/controls";
 import {
-  type Answer,
   type AnswersResult,
   addAnswer,
   answersQuery,
   deleteAnswer,
   editAnswer,
+  type SharedAnswer,
 } from "./api";
 
+const maximum = 4000;
+const firstName = (name: string) => name.split(/[\s@]/)[0];
+
+/** One shared board per question: a card per person, everyone sees everyone. */
 export function Answers({
   questionId,
   number,
@@ -25,157 +29,219 @@ export function Answers({
   readOnly: boolean;
 }) {
   const { session } = useAuth();
+  const me = session?.user;
   const query = useRetroQuery<AnswersResult>("user", ["answers", questionId], answersQuery, {
     questionId,
-    authorId: session?.user?.id,
   });
-  const change = useChange("user");
-  const drafts = useDrafts();
-  const draftKey = `new-answer:${questionId}`;
-  const [dirty, setDirty] = useState(() => Boolean(drafts?.get(draftKey)));
-  const heading = useRef<HTMLHeadingElement>(null);
+  const people = new Map<string, { name: string; email?: string; answers: SharedAnswer[] }>();
+  if (me) people.set(me.id, { name: me.displayName || me.email || "You", answers: [] });
+  for (const answer of query.data?.retroAnswers ?? []) {
+    const id = answer.author?.id ?? "unknown";
+    const person = people.get(id) ?? {
+      name: answer.author?.displayName || answer.author?.email || "Someone",
+      email: answer.author?.email,
+      answers: [],
+    };
+    person.answers.push(answer);
+    people.set(id, person);
+  }
   const locked = ended || readOnly || query.isError || query.isPending;
+  const others = [...people].filter(([id]) => id !== me?.id);
   return (
-    <section
-      className="answers-section"
-      aria-label={`Your reflection cards for question ${number}`}
-    >
-      <h3 ref={heading} id={`answers-${questionId}`} tabIndex={-1}>
-        Your reflection cards
-      </h3>
-      <p className="field-hint">
-        {ended
-          ? "This session has ended. All participants can now read everyone’s cards."
-          : "Only you and trusted facilitators can read your cards until the session ends. Add a separate card for each thought."}
-      </p>
-      {query.isPending && <p role="status">Loading your cards…</p>}
-      {query.isError && <p role="alert">{readFailed} Any unsaved draft is kept below.</p>}
-      {query.data?.retroAnswers.length === 0 && (
-        <p className="field-hint">
-          {ended
-            ? "You didn’t add any cards to this question."
-            : "A small observation is a good place to start."}
-        </p>
-      )}
-      <div className="answer-grid">
-        {query.data?.retroAnswers.map((answer, index) => (
-          <AnswerCard
-            key={answer.id}
-            answer={answer}
-            number={index + 1}
-            questionNumber={number}
+    <section className="answers-section" aria-label={`Everyone’s cards for question ${number}`}>
+      {query.isPending && <p role="status">Loading cards…</p>}
+      {query.isError && <p role="alert">{readFailed}</p>}
+      <div className="shared-board">
+        {me && (
+          <MyCard
+            key={me.id}
+            questionId={questionId}
+            userId={me.id}
+            name={people.get(me.id)?.name ?? "You"}
+            answers={people.get(me.id)?.answers ?? []}
             locked={locked}
-            onDeleted={() => heading.current?.focus()}
           />
+        )}
+        {others.map(([id, person], index) => (
+          <article
+            key={id}
+            className={`board-card shared-card ${personTone(id === "unknown" ? undefined : id)}`}
+            aria-label={`${person.name}’s card`}
+          >
+            <div className="card-byline">
+              <CardAuthor number={index + 2} name={person.name} email={person.email} />
+              <span className="card-author-name" aria-hidden="true">
+                {firstName(person.name)}
+              </span>
+            </div>
+            {person.answers.map((answer) => (
+              <p key={answer.id} className="answer-text">
+                {answer.text}
+              </p>
+            ))}
+          </article>
         ))}
       </div>
-      {(!ended || dirty) && (
-        <div className="answer-composer">
-          <TextForm
-            draftKey={draftKey}
-            label={`New card for question ${number}`}
-            multiline
-            maximum={4000}
-            submit={`Add card to question ${number}`}
-            disabled={locked}
-            onDirty={setDirty}
-            onSave={async (text) => {
-              await change.mutateAsync({
-                query: addAnswer,
-                variables: { questionId, text },
-                field: "insertRetroAnswers",
-              });
-              setDirty(false);
-            }}
-          />
-        </div>
-      )}
-      {ended && (
-        <p className="field-hint">This session has ended. Your cards can no longer be changed.</p>
+      {!query.isPending && others.length === 0 && (
+        <p className="field-hint">Other people’s cards show up here as they write.</p>
       )}
     </section>
   );
 }
 
-function AnswerCard({
-  answer,
-  number,
-  questionNumber,
+function MyCard({
+  questionId,
+  userId,
+  name,
+  answers,
   locked,
-  onDeleted,
 }: {
-  answer: Answer;
-  number: number;
-  questionNumber: number;
+  questionId: string;
+  userId: string;
+  name: string;
+  answers: SharedAnswer[];
   locked: boolean;
-  onDeleted: () => void;
 }) {
-  const drafts = useDrafts();
-  const draftKey = `answer:${answer.id}`;
-  const [editing, setEditing] = useState(() => drafts?.has(draftKey) ?? false);
-  const heading = useRef<HTMLHeadingElement>(null);
-  const change = useChange("user");
-  const label = `card ${number} for question ${questionNumber}`;
   return (
-    <article className="answer-card" aria-labelledby={`card-${answer.id}`}>
-      <header className="title-row answer-card-header">
-        <h4 ref={heading} id={`card-${answer.id}`} tabIndex={-1}>
-          Card {number}
-        </h4>
-        {!locked && (
-          <fieldset className="title-actions" aria-label={`Actions for ${label}`}>
-            {!editing && (
-              <IconButton
-                label={`Edit ${label}`}
-                icon="edit"
-                disabled={change.isPending}
-                onClick={() => setEditing(true)}
-              />
-            )}
-            <ConfirmAction
-              label={`Delete ${label}`}
-              icon="delete"
-              title="Delete your card?"
-              description="This removes only this card. Your other reflections are kept. This cannot be undone."
-              disabled={change.isPending}
-              onConfirm={async () => {
-                await change.mutateAsync({
-                  query: deleteAnswer,
-                  variables: { id: answer.id },
-                  field: "deleteRetroAnswers",
-                });
-              }}
-              afterConfirm={onDeleted}
-            />
-          </fieldset>
-        )}
-      </header>
-      <p className="answer-text">{answer.text}</p>
-      {editing && (
-        <TextForm
-          draftKey={draftKey}
-          label={`Edit ${label}`}
-          initial={answer.text}
-          multiline
-          maximum={4000}
-          submit="Save card"
-          focusOnMount
-          disabled={locked}
-          onCancel={() => {
-            setEditing(false);
-            heading.current?.focus();
-          }}
-          onSave={async (text) => {
-            await change.mutateAsync({
-              query: editAnswer,
-              variables: { id: answer.id, text },
-              field: "updateRetroAnswers",
-            });
-            setEditing(false);
-            heading.current?.focus();
-          }}
-        />
+    <article className={`board-card shared-card mine ${personTone(userId)}`} aria-label="Your card">
+      <div className="card-byline">
+        <CardAuthor number={1} name={name} />
+        <span className="card-author-name" aria-hidden="true">
+          You
+        </span>
+      </div>
+      {/* The first slot keeps its key when its card is created, so typing never loses focus. */}
+      {(answers.length ? answers : [undefined]).map((answer, index) =>
+        locked && !answer ? (
+          <p key="first" className="field-hint">
+            No answer.
+          </p>
+        ) : (
+          <CardText
+            key={index === 0 ? "first" : answer?.id}
+            questionId={questionId}
+            answer={answer}
+            locked={locked}
+          />
+        ),
       )}
     </article>
+  );
+}
+
+/** Type and it saves by itself: a short pause, or leaving the field. Empty removes it. */
+function CardText({
+  questionId,
+  answer,
+  locked,
+}: {
+  questionId: string;
+  answer?: SharedAnswer;
+  locked: boolean;
+}) {
+  const change = useChange("user");
+  const [text, setText] = useState(answer?.text ?? "");
+  const saved = useRef(answer?.text ?? "");
+  const editing = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const [status, setStatus] = useState<"idle" | "saving" | "saved" | "failed">("idle");
+
+  const created = useRef(false);
+  const latest = useRef(text);
+
+  // Follow the server while not typing (another tab may have changed it).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: save reads refs; only a new server copy should rerun this.
+  useEffect(() => {
+    if (!answer) return;
+    if (created.current) {
+      // Our new card just arrived: save anything typed while it was being created.
+      created.current = false;
+      saved.current = answer.text;
+      if (latest.current.trim() !== answer.text) void save(latest.current, answer);
+      return;
+    }
+    if (!editing.current && answer.text !== saved.current) {
+      saved.current = answer.text;
+      setText(answer.text);
+    }
+  }, [answer]);
+  // Leaving the question mid-pause still saves what was typed.
+  const flush = useRef(() => {});
+  flush.current = () => {
+    if (timer.current) void save(latest.current);
+  };
+  useEffect(() => () => flush.current(), []);
+
+  async function save(value: string, current = answer) {
+    clearTimeout(timer.current);
+    timer.current = undefined;
+    const next = value.trim();
+    if (next === saved.current.trim() || (!current && !next)) return;
+    // While a new card is being created, wait for it instead of creating a second one.
+    if (!current && created.current) return;
+    setStatus("saving");
+    try {
+      if (!current) {
+        created.current = true;
+        await change.mutateAsync({
+          query: addAnswer,
+          variables: { questionId, text: next },
+          field: "insertRetroAnswers",
+        });
+      } else if (!next)
+        await change.mutateAsync({
+          query: deleteAnswer,
+          variables: { id: current.id },
+          field: "deleteRetroAnswers",
+        });
+      else
+        await change.mutateAsync({
+          query: editAnswer,
+          variables: { id: current.id, text: next },
+          field: "updateRetroAnswers",
+        });
+      saved.current = next;
+      setStatus("saved");
+    } catch {
+      created.current = false;
+      setStatus("failed");
+    }
+  }
+
+  if (locked) return <p className="answer-text">{answer?.text}</p>;
+  return (
+    <>
+      <textarea
+        className="shared-card-input"
+        aria-label="Your answer"
+        placeholder="Type your answer…"
+        value={text}
+        maxLength={maximum}
+        onFocus={() => {
+          editing.current = true;
+        }}
+        onChange={(event) => {
+          const value = event.target.value;
+          setText(value);
+          latest.current = value;
+          setStatus("idle");
+          clearTimeout(timer.current);
+          timer.current = setTimeout(() => void save(value), 900);
+        }}
+        onBlur={() => {
+          editing.current = false;
+          void save(text);
+        }}
+      />
+      <p className="shared-card-status" role="status">
+        {status === "saving"
+          ? "Saving…"
+          : status === "saved"
+            ? "Saved"
+            : status === "failed"
+              ? "Couldn’t save. Try again."
+              : ""}
+      </p>
+    </>
   );
 }

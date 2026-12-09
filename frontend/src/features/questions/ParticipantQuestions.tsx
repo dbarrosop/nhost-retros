@@ -1,150 +1,286 @@
-import { useIsMutating } from "@tanstack/react-query";
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { useLayoutEffect, useRef } from "react";
-import { DisclosureChevron } from "../../components/DisclosureChevron";
-import { HeaderMenu } from "../../components/HeaderMenu";
+import { Link } from "@tanstack/react-router";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Answers } from "../answers/Answers";
 import type { Question } from "../sessions/api";
 
+type View = { x: number; y: number; scale: number };
+const minScale = 0.1;
+const maxScale = 3;
+const margin = 48;
+const clamp = (value: number) => Math.min(maxScale, Math.max(minScale, value));
+const typing = (target: EventTarget | null) =>
+  target instanceof HTMLElement && !!target.closest("textarea, input, select, [contenteditable]");
+
+/** The whole retro on one zoomable board: a section per question, a card per person. */
 export function ParticipantQuestions({
+  sessionId,
+  name,
   questions,
   ended,
   readOnly,
 }: {
+  sessionId: string;
+  name: string;
   questions: Question[];
   ended: boolean;
   readOnly: boolean;
 }) {
-  const { question: selectedId } = useSearch({ from: "/sessions/$sessionId" });
-  const navigate = useNavigate({ from: "/sessions/$sessionId" });
-  const saving = useIsMutating() > 0;
-  const index = Math.max(
-    0,
-    questions.findIndex((question) => question.id === selectedId),
-  );
-  const question = questions[index];
-  const heading = useRef<HTMLHeadingElement>(null);
-  const region = useRef<HTMLElement>(null);
-  const previousId = useRef(question?.id);
+  const viewport = useRef<HTMLDivElement>(null);
+  const world = useRef<HTMLDivElement>(null);
+  const [top, setTop] = useState(0);
+  const [view, setView] = useState<View>({ x: margin, y: margin, scale: 1 });
+  const current = useRef(view);
+  current.current = view;
+  const moved = useRef(false);
 
+  // The board fills the screen below the app header.
   useLayoutEffect(() => {
-    if (previousId.current !== question?.id) {
-      previousId.current = question?.id;
-      heading.current?.focus();
-      region.current?.scrollIntoView({ block: "start" });
-    }
-  }, [question?.id]);
+    const measure = () =>
+      setTop(document.querySelector(".site-header")?.getBoundingClientRect().bottom ?? 0);
+    measure();
+    window.addEventListener("resize", measure);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("resize", measure);
+      document.body.style.overflow = overflow;
+    };
+  }, []);
 
-  if (!question)
-    return (
-      <section ref={region} className="empty-state" aria-labelledby="questions-title">
-        <h2 id="questions-title" ref={heading} tabIndex={-1}>
-          No questions yet
-        </h2>
-        <p>
-          {ended
-            ? "No questions were added to this session."
-            : "Your facilitator hasn’t added any questions yet."}
-        </p>
-      </section>
+  const fit = useCallback(() => {
+    const box = viewport.current;
+    const content = world.current;
+    if (!box || !content) return;
+    const width = content.offsetWidth;
+    const height = content.offsetHeight;
+    const scale = Math.min(
+      1,
+      clamp(
+        Math.min((box.clientWidth - margin * 2) / width, (box.clientHeight - margin * 2) / height),
+      ),
     );
+    setView({
+      scale,
+      x: (box.clientWidth - width * scale) / 2,
+      y: Math.max(margin, (box.clientHeight - height * scale) / 2),
+    });
+  }, []);
 
-  function goTo(target: Question | undefined) {
-    if (!target || saving) return;
-    void navigate({ search: { question: target.id }, resetScroll: false });
-  }
+  // Fit everything in view until the person moves the board themselves.
+  useLayoutEffect(() => {
+    const content = world.current;
+    if (!content || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (!moved.current) fit();
+    });
+    observer.observe(content);
+    if (viewport.current) observer.observe(viewport.current);
+    return () => observer.disconnect();
+  }, [fit]);
+
+  const zoomAt = useCallback((factor: number, cx?: number, cy?: number) => {
+    const box = viewport.current;
+    if (!box) return;
+    moved.current = true;
+    const x0 = cx ?? box.clientWidth / 2;
+    const y0 = cy ?? box.clientHeight / 2;
+    setView((v) => {
+      const scale = clamp(v.scale * factor);
+      return {
+        scale,
+        x: x0 - (x0 - v.x) * (scale / v.scale),
+        y: y0 - (y0 - v.y) * (scale / v.scale),
+      };
+    });
+  }, []);
+
+  // Trackpad and wheel: scroll pans, pinch or Ctrl/Cmd + scroll zooms at the pointer.
+  useEffect(() => {
+    const box = viewport.current;
+    if (!box) return;
+    const wheel = (event: WheelEvent) => {
+      event.preventDefault();
+      const rect = box.getBoundingClientRect();
+      if (event.ctrlKey || event.metaKey)
+        zoomAt(Math.exp(-event.deltaY * 0.01), event.clientX - rect.left, event.clientY - rect.top);
+      else {
+        moved.current = true;
+        setView((v) => ({ ...v, x: v.x - event.deltaX, y: v.y - event.deltaY }));
+      }
+    };
+    box.addEventListener("wheel", wheel, { passive: false });
+    return () => box.removeEventListener("wheel", wheel);
+  }, [zoomAt]);
+
+  // Keyboard, as in FigJam: + and - zoom, Shift+1 fits everything.
+  useEffect(() => {
+    const key = (event: KeyboardEvent) => {
+      if (typing(event.target) || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key === "+" || event.key === "=") zoomAt(1.25);
+      else if (event.key === "-") zoomAt(0.8);
+      else if (event.shiftKey && event.code === "Digit1") {
+        moved.current = false;
+        fit();
+      } else return;
+      event.preventDefault();
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [fit, zoomAt]);
+
+  // Drag anywhere that isn't a control to pan.
+  const drag = useRef<{ id: number; x: number; y: number } | null>(null);
+  const [panning, setPanning] = useState(false);
+
+  // Tabbing to a card off screen brings it into view.
+  useEffect(() => {
+    const content = world.current;
+    if (!content) return;
+    function reveal(event: FocusEvent) {
+      const box = viewport.current?.getBoundingClientRect();
+      const target = (event.target as HTMLElement).getBoundingClientRect();
+      if (!box) return;
+      const dx =
+        target.left < box.left + margin
+          ? box.left + margin - target.left
+          : target.right > box.right - margin
+            ? box.right - margin - target.right
+            : 0;
+      const dy =
+        target.top < box.top + margin
+          ? box.top + margin - target.top
+          : target.bottom > box.bottom - margin
+            ? box.bottom - margin - target.bottom
+            : 0;
+      if (dx || dy) {
+        moved.current = true;
+        setView((v) => ({ ...v, x: v.x + dx, y: v.y + dy }));
+      }
+    }
+    content.addEventListener("focusin", reveal);
+    return () => content.removeEventListener("focusin", reveal);
+  }, []);
 
   return (
-    <section ref={region} className="participant-questions" aria-labelledby="active-question-title">
-      <div className="question-toolbar">
-        <HeaderMenu
-          className="question-chooser"
-          summary={
-            <>
-              Question {index + 1} of {questions.length}
-              <DisclosureChevron />
-            </>
+    <div className="retro-canvas" style={{ top }}>
+      <div
+        ref={viewport}
+        className={`retro-canvas-viewport ${panning ? "panning" : ""}`}
+        onPointerDown={(event) => {
+          if (event.button !== 0) return;
+          const target = event.target as HTMLElement;
+          if (target.closest("textarea, input, button, a, summary, [role='dialog']")) return;
+          // A click anywhere on your own card puts the cursor in it.
+          const mine = target.closest(".shared-card.mine")?.querySelector("textarea");
+          if (mine) {
+            event.preventDefault();
+            mine.focus();
+            return;
           }
+          // No text selection while panning, and leave any card being typed in.
+          event.preventDefault();
+          (document.activeElement as HTMLElement | null)?.blur?.();
+          drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+          event.currentTarget.setPointerCapture?.(event.pointerId);
+          setPanning(true);
+        }}
+        onPointerMove={(event) => {
+          const start = drag.current;
+          if (!start || start.id !== event.pointerId) return;
+          const dx = event.clientX - start.x;
+          const dy = event.clientY - start.y;
+          drag.current = { ...start, x: event.clientX, y: event.clientY };
+          moved.current = true;
+          setView((v) => ({ ...v, x: v.x + dx, y: v.y + dy }));
+        }}
+        onPointerUp={() => {
+          drag.current = null;
+          setPanning(false);
+        }}
+        onPointerCancel={() => {
+          drag.current = null;
+          setPanning(false);
+        }}
+        style={{
+          backgroundSize: `${24 * view.scale}px ${24 * view.scale}px`,
+          backgroundPosition: `${view.x}px ${view.y}px`,
+        }}
+      >
+        <div
+          ref={world}
+          className="retro-canvas-world"
+          style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}
         >
-          {(close) => (
-            <div className="popup-panel question-chooser-panel">
-              <p className="small-label popup-label">Jump to a question</p>
-              <ol className="question-chooser-options" aria-label="Questions">
-                {questions.map((item, itemIndex) => (
-                  <li key={item.id}>
-                    <button
-                      className="popup-item question-choice"
-                      type="button"
-                      aria-current={item.id === question.id ? "true" : undefined}
-                      disabled={saving}
-                      onClick={() => {
-                        // Selection is an action, just like Previous/Next. Close
-                        // explicitly rather than depending on link activation.
-                        close();
-                        goTo(item);
-                      }}
+          {questions.length === 0 ? (
+            <section className="board-section empty" aria-labelledby="questions-title">
+              <h2 id="questions-title">No questions yet</h2>
+              <p className="field-hint">
+                {ended
+                  ? "No questions were added to this session."
+                  : "Your facilitator hasn’t added any questions yet."}
+              </p>
+            </section>
+          ) : (
+            questions.map((question, index) => (
+              <section
+                key={question.id}
+                className="board-section"
+                aria-labelledby={`question-${question.id}`}
+              >
+                <header className="board-section-header">
+                  <p className="board-section-number">Question {index + 1}</p>
+                  <h2 id={`question-${question.id}`}>{question.text}</h2>
+                  {ended && (
+                    <Link
+                      className="quiet-link"
+                      to="/sessions/$sessionId/questions/$questionId"
+                      params={{ sessionId, questionId: question.id }}
                     >
-                      <span className="question-choice-number">{itemIndex + 1}.</span>
-                      <span className="question-choice-text">{item.text}</span>
-                      {item.id === question.id && <span aria-hidden="true">✓</span>}
-                    </button>
-                  </li>
-                ))}
-              </ol>
-            </div>
+                      Themes and follow-ups →
+                    </Link>
+                  )}
+                </header>
+                <Answers
+                  questionId={question.id}
+                  number={index + 1}
+                  ended={ended}
+                  readOnly={readOnly}
+                />
+              </section>
+            ))
           )}
-        </HeaderMenu>
-        {ended && <span className="small-label">Read-only</span>}
+        </div>
       </div>
-      {selectedId && selectedId !== question.id && (
-        <p role="status" className="field-hint">
-          That question is no longer available. Showing the first question.
-        </p>
-      )}
-      <h2 id="active-question-title" ref={heading} tabIndex={-1}>
-        {question.text}
-      </h2>
-      {ended && (
-        <Link
-          className="secondary-button open-board-link"
-          to="/sessions/$sessionId/questions/$questionId"
-          params={{ sessionId: question.sessionId, questionId: question.id }}
-        >
-          Explore everyone’s cards and follow-ups →
+      <div className="canvas-title">
+        <Link className="canvas-back" to="/workspace" aria-label="All retrospectives">
+          ←
         </Link>
-      )}
-      <Answers
-        key={question.id}
-        questionId={question.id}
-        number={index + 1}
-        ended={ended}
-        readOnly={readOnly}
-      />
-      <nav className="question-pagination" aria-label="Question navigation">
-        <button
-          className="secondary-button"
-          type="button"
-          disabled={index === 0 || saving}
-          onClick={() => goTo(questions[index - 1])}
-        >
-          <span aria-hidden="true">←</span> Previous
+        <h1 id="session-title" tabIndex={-1}>
+          {name}
+        </h1>
+        <span className={`session-status ${ended ? "ended" : ""}`}>
+          {ended ? "Ended" : "Active"}
+        </span>
+      </div>
+      <fieldset className="canvas-zoom" aria-label="Zoom">
+        <button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => zoomAt(0.8)}>
+          −
         </button>
         <button
-          className="secondary-button"
           type="button"
-          disabled={index === questions.length - 1 || saving}
-          onClick={() => goTo(questions[index + 1])}
+          className="canvas-zoom-level"
+          title="Fit all"
+          onClick={() => {
+            moved.current = false;
+            fit();
+          }}
         >
-          Next <span aria-hidden="true">→</span>
+          {Math.round(view.scale * 100)}%
         </button>
-      </nav>
-      <p className="field-hint question-draft-hint" role="status">
-        {saving
-          ? "Saving your card…"
-          : !ended
-            ? "Unsaved text stays with each question while you switch."
-            : "Everyone’s saved cards are now shared with participants. Open the board to explore themes and follow-ups."}
-      </p>
-    </section>
+        <button type="button" aria-label="Zoom in" title="Zoom in" onClick={() => zoomAt(1.25)}>
+          +
+        </button>
+      </fieldset>
+    </div>
   );
 }

@@ -623,3 +623,12 @@
   facilitators that everyone’s cards, authors, themes and follow-ups will become
   readable to enrolled participants. Deploy metadata and refresh both engine schemas
   before the frontend; no live stack is implicitly updated by this code change.
+
+- **Shared answer board (Rui, 2026-12-09).** Answering happens on one full-screen,
+  zoomable board under the app header, like a FigJam board: a section per question
+  and one card per person, saved as you type. Everyone enrolled sees everyone’s
+  cards while the session is active (answers and answer authors lost their
+  `ended` condition for the `user` role). This replaces “private until the session
+  ends”; the end-session warning about sharing is now mostly about themes and
+  follow-ups. Card positions are automatic; moving cards freely would need saved
+  positions on the server, which is not built.

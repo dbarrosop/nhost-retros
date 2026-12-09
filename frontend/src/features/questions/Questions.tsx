@@ -14,7 +14,9 @@ export function Questions({
   ended,
   role,
   readOnly = false,
+  name,
 }: {
+  name?: string;
   questions: Question[];
   sessionId: string;
   ended: boolean;
@@ -26,7 +28,15 @@ export function Questions({
   const [dirty, setDirty] = useState(() => Boolean(drafts?.get("New question")));
   const locked = ended || readOnly;
   if (role === "user")
-    return <ParticipantQuestions questions={questions} ended={ended} readOnly={readOnly} />;
+    return (
+      <ParticipantQuestions
+        sessionId={sessionId}
+        name={name ?? ""}
+        questions={questions}
+        ended={ended}
+        readOnly={readOnly}
+      />
+    );
   return (
     <section className="questions-section" aria-labelledby="questions-title">
       <div className="section-heading">

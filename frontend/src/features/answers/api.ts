@@ -1,5 +1,5 @@
-// The personal editor stays owner-scoped even after the board becomes shared.
-// This also prevents a stale active-session screen from offering edits on other authors' cards.
+// Everyone enrolled in a session reads every card for a question, as on a shared
+// board. Writes stay owner-scoped on the server: people only change their own card.
 export type Answer = {
   id: string;
   questionId: string;
@@ -7,10 +7,14 @@ export type Answer = {
   createdAt: string;
   updatedAt: string;
 };
-export type AnswersResult = { retroAnswers: Answer[] };
-export const answersQuery = `query MyAnswers($questionId: uuid!, $authorId: uuid!) {
-  retroAnswers(where: {questionId: {_eq: $questionId}, authorId: {_eq: $authorId}}, order_by: [{createdAt: asc}, {id: asc}]) {
+export type SharedAnswer = Answer & {
+  author: { id: string; displayName: string; email: string } | null;
+};
+export type AnswersResult = { retroAnswers: SharedAnswer[] };
+export const answersQuery = `query QuestionAnswers($questionId: uuid!) {
+  retroAnswers(where: {questionId: {_eq: $questionId}}, order_by: [{createdAt: asc}, {id: asc}]) {
     id questionId text createdAt updatedAt
+    author { id displayName email }
   }
 }`;
 export const addAnswer = `mutation AddAnswer($questionId: uuid!, $text: String!) {
