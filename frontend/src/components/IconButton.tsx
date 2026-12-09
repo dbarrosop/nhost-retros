@@ -6,6 +6,8 @@ const paths = {
   end: "M5 5h10v10H5Z",
   close: "m6 6 8 8M14 6l-8 8",
   board: "M3 4h14v12H3ZM8 4v12m4-12v12",
+  sparkle:
+    "M9 2.5 10.6 7 15 8.5l-4.4 1.6L9 14.5l-1.6-4.4L3 8.5 7.4 7ZM15 13l.7 1.8 1.8.7-1.8.7L15 18l-.7-1.8-1.8-.7 1.8-.7Z",
 };
 export type ActionIconName = keyof typeof paths;
 

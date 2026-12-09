@@ -20,6 +20,7 @@ export const nhost = createNhostClient({
   // Optional overrides support custom domains and the isolated dual-engine tests.
   authUrl: publicEndpoint(import.meta.env.VITE_NHOST_AUTH_URL),
   graphqlUrl: publicEndpoint(import.meta.env.VITE_NHOST_GRAPHQL_URL),
+  functionsUrl: publicEndpoint(import.meta.env.VITE_NHOST_FUNCTIONS_URL),
   // AuthStore coordinates refresh/response acceptance so a late response cannot restore a signed-out identity.
   configure: [],
 });

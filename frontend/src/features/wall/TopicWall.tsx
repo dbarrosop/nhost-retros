@@ -1,0 +1,224 @@
+import { useState } from "react";
+import { ActionIcon } from "../../components/IconButton";
+import type { SharedAnswer } from "../answers/api";
+import { ConfirmAction } from "../sessions/controls";
+import type { TopicsResult, useGroupChanges } from "./groups";
+import { WallCard } from "./WallCard";
+
+const dragType = "application/x-retro-answer";
+const newGroupValue = "__new";
+
+type Changes = ReturnType<typeof useGroupChanges>;
+
+/** The answers sorted into groups. New answers wait in "Not grouped yet" until
+ * the facilitator groups them again or drags them into a group. */
+export function TopicWall({
+  answers,
+  topics,
+  me,
+  locked,
+  canEdit,
+  changes,
+}: {
+  answers: SharedAnswer[];
+  topics: TopicsResult;
+  me?: string;
+  locked: boolean;
+  canEdit: boolean;
+  changes: Changes;
+}) {
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const topicOf = new Map(topics.retroAnswerTopics.map((row) => [row.answerId, row.topicId]));
+  const waiting = answers.filter((answer) => !topicOf.has(answer.id));
+  const inTopic = (id: string) => answers.filter((answer) => topicOf.get(answer.id) === id);
+
+  // A new group opens its name for typing as soon as it shows up.
+  async function startNewGroup(answerId: string) {
+    const id = await changes.newGroup(answerId, "New group").catch(() => undefined);
+    if (id) setRenaming(id);
+  }
+  const renamingId = renaming;
+
+  const card = (answer: SharedAnswer) => (
+    <WallCard
+      key={answer.id}
+      answer={answer}
+      mine={answer.author?.id === me}
+      me={me}
+      locked={locked}
+      showAuthor
+      draggable={canEdit}
+      extra={
+        canEdit && (
+          <select
+            className="card-move"
+            aria-label="Move to group"
+            value={topicOf.get(answer.id) ?? ""}
+            onChange={(event) => {
+              const value = event.target.value;
+              if (value === newGroupValue) void startNewGroup(answer.id);
+              else if (value) void changes.move(answer.id, value).catch(() => {});
+            }}
+          >
+            {!topicOf.has(answer.id) && <option value="">Move to…</option>}
+            {topics.retroTopics.map((topic) => (
+              <option key={topic.id} value={topic.id}>
+                {topic.name}
+              </option>
+            ))}
+            <option value={newGroupValue}>New group</option>
+          </select>
+        )
+      }
+    />
+  );
+
+  return (
+    <>
+      {changes.error && (
+        <p role="alert" className="form-error">
+          {changes.error}
+        </p>
+      )}
+      <div className="wall-groups">
+        {waiting.length > 0 && (
+          <section className="wall-group topic-group waiting" aria-label="Not grouped yet">
+            <header className="wall-group-head">
+              <span className="wall-group-name">Not grouped yet</span>
+              <span className="count-badge">{waiting.length}</span>
+            </header>
+            {waiting.map(card)}
+          </section>
+        )}
+        {topics.retroTopics.map((topic) => {
+          const items = inTopic(topic.id);
+          return (
+            <DropGroup
+              key={topic.id}
+              label={topic.name}
+              canEdit={canEdit}
+              onDrop={(answerId) => {
+                if (topicOf.get(answerId) !== topic.id)
+                  void changes.move(answerId, topic.id).catch(() => {});
+              }}
+            >
+              <header className="wall-group-head">
+                {renamingId === topic.id ? (
+                  <GroupName
+                    initial={topic.name}
+                    onDone={async (name) => {
+                      setRenaming(null);
+                      if (name && name !== topic.name)
+                        await changes.rename(topic.id, name).catch(() => {});
+                    }}
+                  />
+                ) : canEdit ? (
+                  <button
+                    type="button"
+                    className="wall-group-name topic-name-button"
+                    title="Rename"
+                    onClick={() => setRenaming(topic.id)}
+                  >
+                    {topic.name}
+                  </button>
+                ) : (
+                  <span className="wall-group-name">{topic.name}</span>
+                )}
+                <span className="count-badge">{items.length}</span>
+                {canEdit && (
+                  <ConfirmAction
+                    label={`Delete group ${topic.name}`}
+                    icon="delete"
+                    danger
+                    title="Delete this group?"
+                    description="Its answers stay on the board and move to Not grouped yet."
+                    onConfirm={() => changes.remove(topic.id)}
+                  />
+                )}
+              </header>
+              {items.map(card)}
+              {items.length === 0 && <p className="topic-empty">Drag answers here</p>}
+            </DropGroup>
+          );
+        })}
+        {canEdit && (
+          <DropGroup
+            label="New group"
+            canEdit
+            className="topic-new"
+            onDrop={(answerId) => void startNewGroup(answerId)}
+          >
+            <p className="topic-new-hint">
+              <ActionIcon name="sparkle" />
+              Drop an answer here to start a new group
+            </p>
+          </DropGroup>
+        )}
+      </div>
+    </>
+  );
+}
+
+function DropGroup({
+  label,
+  canEdit,
+  className = "",
+  onDrop,
+  children,
+}: {
+  label: string;
+  canEdit: boolean;
+  className?: string;
+  onDrop: (answerId: string) => void;
+  children: React.ReactNode;
+}) {
+  const [over, setOver] = useState(false);
+  return (
+    <section
+      className={`wall-group topic-group ${className} ${over ? "drop-over" : ""}`}
+      aria-label={label}
+      onDragOver={(event) => {
+        if (!canEdit || !event.dataTransfer.types.includes(dragType)) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "move";
+        setOver(true);
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false);
+      }}
+      onDrop={(event) => {
+        setOver(false);
+        const id = event.dataTransfer.getData(dragType);
+        if (!canEdit || !id) return;
+        event.preventDefault();
+        onDrop(id);
+      }}
+    >
+      {children}
+    </section>
+  );
+}
+
+function GroupName({ initial, onDone }: { initial: string; onDone: (name: string) => void }) {
+  const [value, setValue] = useState(initial);
+  return (
+    <input
+      className="topic-name-input"
+      aria-label="Group name"
+      value={value}
+      maxLength={60}
+      // biome-ignore lint/a11y/noAutofocus: opened by the facilitator's own click
+      autoFocus
+      onFocus={(event) => event.currentTarget.select()}
+      onChange={(event) => setValue(event.target.value)}
+      onBlur={() => onDone(value.replace(/\s+/g, " ").trim())}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") event.currentTarget.blur();
+        if (event.key === "Escape") {
+          setValue(initial);
+          onDone(initial);
+        }
+      }}
+    />
+  );
+}

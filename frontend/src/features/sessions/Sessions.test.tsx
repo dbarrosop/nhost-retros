@@ -95,11 +95,27 @@ function setup(
     ]);
   const roles: string[] = [];
   const requests: { query: string; variables: Record<string, string> }[] = [];
+  let topics: {
+    retroTopics: { id: string; name: string }[];
+    retroAnswerTopics: { answerId: string; topicId: string }[];
+  } = { retroTopics: [], retroAnswerTopics: [] };
   vi.stubGlobal(
     "fetch",
     vi.fn(async (_url, options: RequestInit) => {
       roles.push((options.headers as Record<string, string>)["x-hasura-role"] ?? "");
       const body = JSON.parse(options.body as string);
+      // The AI grouping function: puts every answer of the question in one group.
+      if (String(_url).endsWith("/group-answers")) {
+        requests.push({ query: "group-answers", variables: body });
+        topics = {
+          retroTopics: [{ id: "topic-1", name: "Wins" }],
+          retroAnswerTopics: (answers.get(body.questionId) ?? []).map((answer) => ({
+            answerId: answer.id,
+            topicId: "topic-1",
+          })),
+        };
+        return Response.json({ grouped: 1 });
+      }
       requests.push(body);
       const record = {
         id: sessionId,
@@ -190,63 +206,65 @@ function setup(
                     { id: "bob", displayName: "Bob", email: "bob@example.com" },
                   ],
                 }
-              : body.query.includes("QuestionAnswers")
-                ? {
-                    retroAnswers: answers.get(body.variables.questionId) ?? [],
-                  }
-                : body.query.includes("query QuestionBoard(")
+              : body.query.includes("query QuestionTopics")
+                ? topics
+                : body.query.includes("QuestionAnswers")
                   ? {
-                      retroQuestions: [
-                        {
-                          id: questionId,
-                          topics: [{ id: "keep", name: "Keep" }],
-                          answers: (answers.get(questionId) ?? []).map((answer) => ({
-                            ...answer,
-                            author: {
-                              id: "alice",
-                              displayName: "Alice",
-                              email: "alice@example.com",
-                            },
-                            assignment: { topicId: "keep" },
-                          })),
-                        },
-                      ],
+                      retroAnswers: answers.get(body.variables.questionId) ?? [],
                     }
-                  : /query (QuestionFollowUps|ParticipantFollowUps)\(/.test(body.query)
+                  : body.query.includes("query QuestionBoard(")
                     ? {
                         retroQuestions: [
                           {
                             id: questionId,
-                            followUps: record.questions[0]?.followUps ?? [],
-                            session: { participants: [] },
+                            topics: [{ id: "keep", name: "Keep" }],
+                            answers: (answers.get(questionId) ?? []).map((answer) => ({
+                              ...answer,
+                              author: {
+                                id: "alice",
+                                displayName: "Alice",
+                                email: "alice@example.com",
+                              },
+                              assignment: { topicId: "keep" },
+                            })),
                           },
                         ],
                       }
-                    : {
-                        retroSessions: [
-                          record,
-                          ...(withEndedSession && body.query.includes("query Sessions")
-                            ? [
-                                {
-                                  id: "33333333-3333-4333-8333-333333333333",
-                                  name: "September retrospective",
-                                  ended: true,
-                                  createdAt: "2026-09-01T00:00:00Z",
-                                },
-                              ]
-                            : []),
-                          ...(withFollowUp && body.query.includes("query Sessions")
-                            ? [
-                                {
-                                  id: "44444444-4444-4444-8444-444444444444",
-                                  name: "November retrospective",
-                                  ended: false,
-                                  createdAt: "2026-11-01T00:00:00Z",
-                                },
-                              ]
-                            : []),
-                        ],
-                      },
+                    : /query (QuestionFollowUps|ParticipantFollowUps)\(/.test(body.query)
+                      ? {
+                          retroQuestions: [
+                            {
+                              id: questionId,
+                              followUps: record.questions[0]?.followUps ?? [],
+                              session: { participants: [] },
+                            },
+                          ],
+                        }
+                      : {
+                          retroSessions: [
+                            record,
+                            ...(withEndedSession && body.query.includes("query Sessions")
+                              ? [
+                                  {
+                                    id: "33333333-3333-4333-8333-333333333333",
+                                    name: "September retrospective",
+                                    ended: true,
+                                    createdAt: "2026-09-01T00:00:00Z",
+                                  },
+                                ]
+                              : []),
+                            ...(withFollowUp && body.query.includes("query Sessions")
+                              ? [
+                                  {
+                                    id: "44444444-4444-4444-8444-444444444444",
+                                    name: "November retrospective",
+                                    ended: false,
+                                    createdAt: "2026-11-01T00:00:00Z",
+                                  },
+                                ]
+                              : []),
+                          ],
+                        },
           });
     }),
   );
@@ -963,6 +981,44 @@ describe("wall board", () => {
     expect(
       await screen.findByRole("heading", { name: reflectionQuestions[1]?.text, level: 2 }),
     ).toBeVisible();
+    app.queries.clear();
+  });
+
+  it("asks with the question in the input and keeps grouping away from participants", async () => {
+    const app = setup(false, `/sessions/${sessionId}`, true, false, reflectionQuestions);
+    expect(await screen.findByRole("textbox", { name: "Your answer" })).toHaveAttribute(
+      "placeholder",
+      "What helped…",
+    );
+    await screen.findByRole("region", { name: "Your cards" });
+    expect(screen.queryByRole("button", { name: /Group/ })).toBeNull();
+    expect(app.requests.some((r) => r.query.includes("QuestionTopics"))).toBe(false);
+    app.queries.clear();
+  });
+
+  it("lets facilitators group answers with AI and switch between person and topic", async () => {
+    const app = setup(
+      true,
+      `/sessions/${sessionId}`,
+      true,
+      false,
+      reflectionQuestions,
+      false,
+      false,
+      "facilitator",
+    );
+    const user = userEvent.setup();
+    await screen.findByRole("region", { name: "Your cards" });
+    await user.click(await screen.findByRole("button", { name: "Group answers" }));
+    const group = await screen.findByRole("region", { name: "Wins" });
+    expect(within(group).getByText("A saved card")).toBeVisible();
+    expect(app.requests.filter((r) => r.query === "group-answers").map((r) => r.variables)).toEqual(
+      [{ questionId }],
+    );
+    expect(within(group).getByRole("combobox", { name: "Move to group" })).toHaveValue("topic-1");
+    await user.click(screen.getByRole("button", { name: "By person" }));
+    expect(await screen.findByRole("region", { name: "Your cards" })).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Wins" })).toBeNull();
     app.queries.clear();
   });
 

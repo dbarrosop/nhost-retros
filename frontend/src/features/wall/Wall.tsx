@@ -1,24 +1,19 @@
 import { Link } from "@tanstack/react-router";
 import { useLayoutEffect, useState } from "react";
-import { ActionIcon, IconButton } from "../../components/IconButton";
+import { ActionIcon } from "../../components/IconButton";
 import { ParticipantAvatar } from "../../components/ParticipantAvatar";
 import { useAuth } from "../../lib/auth";
 import { readFailed, useRetroQuery } from "../../lib/retro-api";
 import { useFacilitating } from "../../lib/view";
 
-import {
-  type AnswersResult,
-  addAnswer,
-  answersQuery,
-  deleteAnswer,
-  editAnswer,
-  type SharedAnswer,
-} from "../answers/api";
+import { type AnswersResult, addAnswer, answersQuery, type SharedAnswer } from "../answers/api";
 import type { Question } from "../sessions/api";
 import { ConfirmAction, useChange } from "../sessions/controls";
 import { CardInput } from "./CardInput";
+import { useAutoGroup, useGroupChanges, useTopics } from "./groups";
 import { ImprovementsWall } from "./ImprovementsWall";
-import { Votes } from "./Votes";
+import { TopicWall } from "./TopicWall";
+import { WallCard } from "./WallCard";
 import { WallEmpty } from "./WallEmpty";
 
 const improvementsTab = "improvements";
@@ -182,6 +177,18 @@ function QuestionWall({
   const me = useAuth().session?.user;
   const query = useAnswers(question.id);
   const locked = ended || readOnly || query.isError || query.isPending;
+  const facilitating = useFacilitating(me?.roles);
+  const topics = useTopics(question.id, facilitating);
+  const changes = useGroupChanges(question.id);
+  const auto = useAutoGroup(question.id);
+  const [chosenView, setView] = useState<"person" | "topic" | null>(null);
+  const answers = query.data?.retroAnswers ?? [];
+  const hasTopics = facilitating && (topics.data?.retroTopics.length ?? 0) > 0;
+  const view = hasTopics ? (chosenView ?? "topic") : "person";
+  const grouped = new Set(topics.data?.retroAnswerTopics.map((row) => row.answerId));
+  const waiting = answers.filter((answer) => !grouped.has(answer.id)).length;
+  // Facilitators group at any time, also after the retro ends.
+  const canGroup = facilitating && query.isSuccess && topics.isSuccess;
   // One group per person, in the order they first wrote; yours always first.
   const groups = new Map<string, Group>();
   for (const answer of query.data?.retroAnswers ?? []) {
@@ -206,7 +213,64 @@ function QuestionWall({
         role="tabpanel"
         aria-labelledby={`tab-${question.id}`}
       >
-        <h2 className="wall-question">{question.text}</h2>
+        <div className="wall-question-bar">
+          <h2 className="wall-question">{question.text}</h2>
+          <div className="wall-question-tools">
+            {hasTopics && (
+              <fieldset className="view-switch" aria-label="Show answers">
+                <button
+                  type="button"
+                  className="view-switch-option"
+                  aria-pressed={view === "person"}
+                  onClick={() => setView("person")}
+                >
+                  By person
+                </button>
+                <button
+                  type="button"
+                  className="view-switch-option"
+                  aria-pressed={view === "topic"}
+                  onClick={() => setView("topic")}
+                >
+                  By topic
+                </button>
+              </fieldset>
+            )}
+            {canGroup && waiting > 0 && (
+              <button
+                type="button"
+                className="secondary-button group-button"
+                disabled={auto.isPending}
+                onClick={() =>
+                  auto.mutate(undefined, {
+                    onSuccess: () => setView("topic"),
+                  })
+                }
+              >
+                <ActionIcon name="sparkle" />
+                {auto.isPending
+                  ? "Grouping…"
+                  : hasTopics
+                    ? `Group ${waiting} new`
+                    : "Group answers"}
+              </button>
+            )}
+            {canGroup && hasTopics && view === "topic" && (
+              <ConfirmAction
+                label="Ungroup"
+                title="Ungroup all answers?"
+                description="Every group for this question is removed. The answers stay on the board."
+                onConfirm={() => changes.ungroup()}
+                afterConfirm={() => setView(null)}
+              />
+            )}
+          </div>
+        </div>
+        {auto.isError && (
+          <p role="alert" className="form-error">
+            {auto.error.message}
+          </p>
+        )}
         {query.isPending && <p role="status">Loading cards…</p>}
         {query.isError && <p role="alert">{readFailed}</p>}
         {query.isSuccess && list.length === 0 && (
@@ -219,13 +283,29 @@ function QuestionWall({
             }
           />
         )}
-        <div className="wall-groups">
-          {list.map((group) => (
-            <PersonGroup key={group.id} group={group} mine={group.id === me?.id} locked={locked} />
-          ))}
-        </div>
+        {view === "topic" && topics.data ? (
+          <TopicWall
+            answers={answers}
+            topics={topics.data}
+            me={me?.id}
+            locked={locked}
+            canEdit={canGroup}
+            changes={changes}
+          />
+        ) : (
+          <div className="wall-groups">
+            {list.map((group) => (
+              <PersonGroup
+                key={group.id}
+                group={group}
+                mine={group.id === me?.id}
+                locked={locked}
+              />
+            ))}
+          </div>
+        )}
       </div>
-      {!locked && <Composer questionId={question.id} />}
+      {!locked && <Composer questionId={question.id} question={question.text} />}
     </>
   );
 }
@@ -248,77 +328,15 @@ function PersonGroup({ group, mine, locked }: { group: Group; mine: boolean; loc
   );
 }
 
-function WallCard({
-  answer,
-  mine,
-  me,
-  locked,
-}: {
-  answer: SharedAnswer;
-  mine: boolean;
-  me?: string;
-  locked: boolean;
-}) {
-  const change = useChange("user");
-  const [editing, setEditing] = useState(false);
-  return (
-    <article className="wall-card" aria-label={mine ? "Your card" : undefined}>
-      {editing ? (
-        <CardInput
-          label="Edit your card"
-          initial={answer.text}
-          submit="Save"
-          autoFocus
-          onCancel={() => setEditing(false)}
-          onSend={async (text) => {
-            await change.mutateAsync({
-              query: editAnswer,
-              variables: { id: answer.id, text },
-              field: "updateRetroAnswers",
-            });
-            setEditing(false);
-          }}
-        />
-      ) : (
-        <p className="answer-text">{answer.text}</p>
-      )}
-      {!editing && (
-        <div className="wall-card-foot">
-          {/* You can like other people’s cards, not your own. */}
-          <Votes answer={answer} me={me} canVote={!locked && !mine} />
-          {mine && !locked && (
-            <span className="wall-card-actions">
-              <IconButton label="Edit card" icon="edit" onClick={() => setEditing(true)} />
-              <ConfirmAction
-                label="Delete card"
-                icon="delete"
-                danger
-                title="Delete this card?"
-                description="It's removed from the board for everyone, with its likes. This can't be undone."
-                onConfirm={() =>
-                  change.mutateAsync({
-                    query: deleteAnswer,
-                    variables: { id: answer.id },
-                    field: "deleteRetroAnswers",
-                  })
-                }
-              />
-            </span>
-          )}
-        </div>
-      )}
-    </article>
-  );
-}
-
 /** The chat-style input at the bottom: type, press Enter, your card appears. */
-function Composer({ questionId }: { questionId: string }) {
+function Composer({ questionId, question }: { questionId: string; question: string }) {
   const change = useChange("user");
   return (
     <div className="wall-composer">
       <CardInput
         label="Your answer"
-        placeholder="Write an answer and press Enter…"
+        // The question itself, as a prompt: "What went well…"
+        placeholder={`${question.trim().replace(/[?.!:…\s]+$/, "")}…`}
         submit="Add card"
         autoFocus
         big

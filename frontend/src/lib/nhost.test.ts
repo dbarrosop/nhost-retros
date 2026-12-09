@@ -7,6 +7,7 @@ beforeEach(() => {
     "VITE_NHOST_REGION",
     "VITE_NHOST_AUTH_URL",
     "VITE_NHOST_GRAPHQL_URL",
+    "VITE_NHOST_FUNCTIONS_URL",
   ]) {
     vi.stubEnv(name, undefined);
   }

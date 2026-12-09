@@ -698,3 +698,18 @@ not your own.
 The per-question reflection board (grouping cards into themes, follow-ups,
 live cursors) is deleted from the app along with its routes. The database
 tables for themes and follow-ups and the live room worker are untouched.
+
+## AI grouping (Rui, 2026-12-09)
+
+- Facilitators only: in the Facilitator view each question has "Group answers".
+  Participants keep the board by person and never see groups during the retro.
+- The server function `backend/functions/group-answers.ts` asks Claude to sort the
+  ungrouped answers, reusing existing groups. It reads and writes with the
+  facilitator's own token, so the server's rules decide access; the only secret
+  is `ANTHROPIC_API_KEY`. Locally, `RETRO_AI_FAKE=1` uses a simple word match
+  until a key is set.
+- After grouping, new answers wait in "Not grouped yet"; "Group N new" sorts only
+  those and keeps every manual move. Single answers move by drag and drop or the
+  card's "Move to group" menu; dropping on the dashed area starts a new group.
+- "By person / By topic" switches the view; "Ungroup" removes all groups.
+- The bottom input shows the question as its prompt ("What went well…").

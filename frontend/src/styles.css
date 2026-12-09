@@ -2264,3 +2264,137 @@ button.view-switch-option[aria-current] {
 .card-input.big textarea {
   align-self: stretch;
 }
+
+/* Grouping: the question bar, its tools and the topic view. */
+.wall-question-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  margin-bottom: 1.5rem;
+}
+.wall-question-bar .wall-question {
+  margin: 0;
+}
+.wall-question-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+fieldset.view-switch {
+  margin: 0;
+  min-width: 0;
+}
+.view-switch-option[aria-pressed="true"] {
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+}
+.group-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.wall-card-author {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: hsl(var(--muted-foreground));
+  font-size: 0.78rem;
+  font-weight: 500;
+}
+.wall-card-author .participant-avatar {
+  width: 20px;
+  height: 20px;
+  font-size: 0.6rem;
+}
+.wall-card.draggable {
+  cursor: grab;
+}
+.wall-card.draggable:active {
+  cursor: grabbing;
+}
+.topic-group {
+  transition:
+    border-color 0.15s,
+    background-color 0.15s;
+}
+.topic-group.waiting {
+  border-style: dashed;
+}
+.topic-group.drop-over {
+  border-color: hsl(var(--primary));
+  background: hsl(var(--primary) / 0.08);
+}
+.topic-group .wall-group-head .count-badge {
+  margin-left: 0;
+}
+.topic-group .wall-group-head .icon-button {
+  width: 28px;
+  height: 28px;
+  opacity: 0;
+  transition: opacity 120ms;
+}
+.topic-group:hover .wall-group-head .icon-button,
+.topic-group .wall-group-head .icon-button:focus-visible {
+  opacity: 1;
+}
+.topic-name-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: hsl(var(--foreground));
+  font: inherit;
+  text-align: left;
+  cursor: text;
+}
+.topic-name-button:hover {
+  text-decoration: underline;
+  text-decoration-color: hsl(var(--muted-foreground));
+  text-underline-offset: 3px;
+}
+.topic-name-input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.2rem 0.4rem;
+  border: 1px solid hsl(var(--primary));
+  border-radius: 6px;
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
+  font: inherit;
+}
+.topic-empty,
+.topic-new-hint {
+  margin: 0;
+  padding: 0.75rem 0.25rem;
+  color: hsl(var(--muted-foreground));
+  font-size: 0.85rem;
+}
+.topic-new {
+  border-style: dashed;
+  background: transparent;
+}
+.topic-new-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  text-align: center;
+}
+.card-move {
+  max-width: 9rem;
+  margin-left: auto;
+  padding: 0.15rem 0.4rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: 6px;
+  background: hsl(var(--background));
+  color: hsl(var(--muted-foreground));
+  font-size: 0.75rem;
+  opacity: 0;
+  transition: opacity 120ms;
+}
+.wall-card:hover .card-move,
+.card-move:focus-visible {
+  opacity: 1;
+}
