@@ -1286,7 +1286,7 @@ button.primary-link {
   transition: border-color 120ms;
 }
 .session-link:hover {
-  border-color: hsl(var(--foreground) / 0.25);
+  border-color: hsl(var(--primary) / 0.5);
 }
 .session-card-title {
   flex: 1 1 16rem;
@@ -1325,7 +1325,7 @@ button.primary-link {
 }
 .session-stats {
   display: grid;
-  grid-template-columns: 11rem 7rem;
+  grid-template-columns: 11rem 11rem;
   gap: 2rem;
   margin: 0;
 }

@@ -182,7 +182,11 @@ function SessionCard({ session, role }: { session: SessionOverview; role: AppRol
           <dt>Improvements</dt>
           <dd>
             {improvements.length}
-            {improvements.length > 0 && <span className="session-stat-note">{done} done</span>}
+            {improvements.length > 0 && (
+              <span className="session-stat-note">
+                {done} done · {improvements.length - done} to do
+              </span>
+            )}
           </dd>
         </div>
       </dl>
