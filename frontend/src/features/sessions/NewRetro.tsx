@@ -1,4 +1,4 @@
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { IconButton } from "../../components/IconButton";
 import { ParticipantAvatar } from "../../components/ParticipantAvatar";
@@ -10,7 +10,7 @@ import { TextForm } from "./controls";
 import { createSession, deleteSession, templateQuestions } from "./facilitator-api";
 import { ParticipantPicker } from "./ParticipantPicker";
 import { addParticipants, type ParticipantAccount } from "./participants-api";
-import { monthlyName } from "./Sessions";
+import { NameField, retroName, SetupBreadcrumb } from "./SetupParts";
 
 const accountsQuery = `query ParticipantAccounts {
   retroParticipantAccounts(order_by: [{displayName: asc}, {email: asc}]) { id displayName email }
@@ -28,19 +28,24 @@ export function NewRetro() {
     accountsQuery,
   );
   const [name, setName] = useState<string | null>(null);
-  const [renaming, setRenaming] = useState(false);
   const [questions, setQuestions] = useState(() =>
     templateQuestions.map((text, index) => ({ key: index, text })),
   );
   const [editing, setEditing] = useState<number | null>(null);
-  const [people, setPeople] = useState<ParticipantAccount[]>([]);
+  // Everyone is in by default; the facilitator takes people out.
+  const [left, setLeft] = useState<Set<string>>(() => new Set());
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const title =
-    name ?? monthlyName(sessions.data?.retroSessions.map((session) => session.name) ?? []);
-  const available = (accounts.data?.retroParticipantAccounts ?? []).filter(
-    (account) => account.id !== me && !people.some((person) => person.id === account.id),
+    name ?? retroName(sessions.data?.retroSessions.map((session) => session.name) ?? []);
+  const others = (accounts.data?.retroParticipantAccounts ?? []).filter(
+    (account) => account.id !== me,
   );
+  const people = others.filter((account) => !left.has(account.id));
+  const available = others.filter((account) => left.has(account.id));
+  const leave = (ids: string[]) => setLeft((set) => new Set([...set, ...ids]));
+  const bringBack = (ids: string[]) =>
+    setLeft((set) => new Set([...set].filter((id) => !ids.includes(id))));
 
   const save = async () => {
     setSaving(true);
@@ -73,40 +78,17 @@ export function NewRetro() {
 
   return (
     <div className="setup-page">
-      <Link className="quiet-link setup-back" to="/facilitate">
-        ← All retrospectives
-      </Link>
+      <SetupBreadcrumb name={title} />
       <header className="setup-header">
         <div className="setup-title">
-          {renaming ? (
-            <TextForm
-              label="Rename session"
-              draftKey="New retro name"
-              maximum={120}
-              initial={title}
-              submit="Save"
-              focusOnMount
-              inline
-              onCancel={() => setRenaming(false)}
-              onSave={async (text) => {
-                setName(text);
-                setRenaming(false);
-              }}
-            />
-          ) : (
-            <h1 id="session-title" tabIndex={-1}>
-              {title}
-            </h1>
-          )}
+          <h1 id="session-title" className="sr-only" tabIndex={-1}>
+            {title}
+          </h1>
+          <NameField key={title} value={title} onCommit={setName} />
           <p className="session-meta">
             <span className="session-state ended">Not saved yet</span>
           </p>
         </div>
-        {!renaming && (
-          <fieldset className="title-actions" aria-label="Session actions">
-            <IconButton label="Rename session" icon="edit" onClick={() => setRenaming(true)} />
-          </fieldset>
-        )}
       </header>
       <div className="session-layout">
         <section className="questions-section setup-card" aria-labelledby="questions-title">
@@ -190,18 +172,28 @@ export function NewRetro() {
               Participants
               <span className="count-badge">{people.length}</span>
             </h2>
-            {available.length > 0 && (
+            {people.length > 0 ? (
               <button
                 className="add-all-button"
                 type="button"
-                onClick={() => setPeople((list) => [...list, ...available])}
+                onClick={() => leave(people.map((person) => person.id))}
               >
-                Add all
+                Deselect all
               </button>
+            ) : (
+              available.length > 0 && (
+                <button
+                  className="add-all-button"
+                  type="button"
+                  onClick={() => bringBack(available.map((account) => account.id))}
+                >
+                  Select all
+                </button>
+              )
             )}
           </div>
           {people.length === 0 ? (
-            <p className="field-hint">No one yet.</p>
+            <p className="field-hint">Only you.</p>
           ) : (
             <ul className="participant-list" aria-label="Session participants">
               {people.map((person) => {
@@ -220,7 +212,7 @@ export function NewRetro() {
                       label={`Remove ${person.email}`}
                       icon="close"
                       danger
-                      onClick={() => setPeople((list) => list.filter((p) => p.id !== person.id))}
+                      onClick={() => leave([person.id])}
                     />
                   </li>
                 );
@@ -231,7 +223,7 @@ export function NewRetro() {
             <ParticipantPicker
               accounts={available}
               disabled={false}
-              onAdd={async (account) => setPeople((list) => [...list, account])}
+              onAdd={async (account) => bringBack([account.id])}
             />
           )}
         </section>

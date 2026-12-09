@@ -656,8 +656,10 @@
   no longer shown. Card numbers were removed from the answer board.
 
 - New retrospective opens an unsaved draft (/facilitate/new) named after the
-  month ("December retrospective", then "December retrospective 2"), with the
-  template questions. Nothing is created until Save, which creates the retro,
+  month with a running number ("December retro 1", "January retro 2"), with the
+  template questions and every participant selected (Deselect all to clear).
+  The name is an input on both the new and the edit page, under a
+  "Retrospectives / name" breadcrumb. Nothing is created until Save, which creates the retro,
   its questions and participants together (and deletes the retro again if a
   later step fails), then opens the board. Leaving the draft creates nothing. Setup is questions and participants only, with Save
   (and Open board in the header) leading to the board. Retro cards open the

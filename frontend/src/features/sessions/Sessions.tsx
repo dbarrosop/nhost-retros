@@ -5,15 +5,6 @@ import { useAuth } from "../../lib/auth";
 import { type AppRole, readFailed } from "../../lib/retro-api";
 import { type SessionOverview, useSessionsOverview } from "./api";
 
-/** "December retrospective", then "December retrospective 2" for a second one that month. */
-export const monthlyName = (taken: string[], now = new Date()) => {
-  const base = `${now.toLocaleDateString("en", { month: "long" })} retrospective`;
-  if (!taken.includes(base)) return base;
-  let n = 2;
-  while (taken.includes(`${base} ${n}`)) n += 1;
-  return `${base} ${n}`;
-};
-
 export function Sessions({ role }: { role: AppRole }) {
   const sessions = useSessionsOverview(role);
   const active = sessions.data?.retroSessions.filter((session) => !session.ended) ?? [];

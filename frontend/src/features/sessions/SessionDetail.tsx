@@ -1,37 +1,30 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { flushSync } from "react-dom";
-import { IconButton } from "../../components/IconButton";
 import { useAuth } from "../../lib/auth";
-import { useDrafts } from "../../lib/drafts";
-import { type AppRole, readFailed } from "../../lib/retro-api";
+import { type AppRole, changeFailed, readFailed } from "../../lib/retro-api";
 import { Questions } from "../questions/Questions";
 import { useSession } from "./api";
-import { ConfirmAction, TextForm, useChange } from "./controls";
+import { ConfirmAction, useChange } from "./controls";
 import { deleteSession, endSession, renameSession } from "./facilitator-api";
 import { Participants } from "./Participants";
+import { NameField, SetupBreadcrumb } from "./SetupParts";
 
 export function SessionDetail({ id, role }: { id: string; role: AppRole }) {
   const query = useSession(role, id);
   const facilitator = !!useAuth().session?.user?.roles.includes("facilitator");
   const change = useChange(role);
   const navigate = useNavigate();
-  const drafts = useDrafts();
-  const [renaming, setRenaming] = useState(() => drafts?.has("Rename session") ?? false);
+  const [renameFailed, setRenameFailed] = useState(false);
   const session = query.data?.retroSessions[0];
-  const finishRename = () => {
-    // Render the title again before focusing it.
-    flushSync(() => setRenaming(false));
-    document.getElementById("session-title")?.focus();
-  };
   return (
     <div className={role === "user" ? "participant-session" : "setup-page"}>
-      <Link
-        className="quiet-link setup-back"
-        to={role === "facilitator" ? "/facilitate" : "/workspace"}
-      >
-        ← All retrospectives
-      </Link>
+      {role === "facilitator" ? (
+        <SetupBreadcrumb name={session?.name ?? "Retro"} />
+      ) : (
+        <Link className="quiet-link setup-back" to="/workspace">
+          ← All retrospectives
+        </Link>
+      )}
       {query.isPending ? (
         <p role="status">Loading the conversation…</p>
       ) : query.isError && !session ? (
@@ -67,30 +60,25 @@ export function SessionDetail({ id, role }: { id: string; role: AppRole }) {
               {query.isError && <p role="alert">{readFailed} Your draft is kept below.</p>}
               <header className="setup-header">
                 <div className="setup-title">
-                  {renaming ? (
-                    <TextForm
-                      label="Rename session"
-                      maximum={120}
-                      initial={session.name}
-                      submit="Save"
-                      focusOnMount
-                      inline
-                      disabled={session.ended || query.isError}
-                      onCancel={finishRename}
-                      onSave={async (name) => {
-                        await change.mutateAsync({
+                  <h1 id="session-title" className="sr-only" tabIndex={-1}>
+                    {session.name}
+                  </h1>
+                  <NameField
+                    key={session.name}
+                    value={session.name}
+                    disabled={session.ended || query.isError}
+                    error={renameFailed ? changeFailed : undefined}
+                    onCommit={(name) => {
+                      setRenameFailed(false);
+                      change
+                        .mutateAsync({
                           query: renameSession,
                           variables: { id, name },
                           field: "updateRetroSessions",
-                        });
-                        finishRename();
-                      }}
-                    />
-                  ) : (
-                    <h1 id="session-title" tabIndex={-1}>
-                      {session.name}
-                    </h1>
-                  )}
+                        })
+                        .catch(() => setRenameFailed(true));
+                    }}
+                  />
                   <p className="session-meta">
                     {new Date(session.createdAt).toLocaleDateString(undefined, {
                       month: "long",
@@ -106,14 +94,6 @@ export function SessionDetail({ id, role }: { id: string; role: AppRole }) {
                   <fieldset className="title-actions" aria-label="Session actions">
                     {!session.ended && (
                       <>
-                        {!renaming && (
-                          <IconButton
-                            label="Rename session"
-                            icon="edit"
-                            disabled={change.isPending}
-                            onClick={() => setRenaming(true)}
-                          />
-                        )}
                         <ConfirmAction
                           label="End session"
                           icon="end"
