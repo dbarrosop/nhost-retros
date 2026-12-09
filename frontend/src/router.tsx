@@ -32,7 +32,7 @@ function Layout() {
             <path
               d="M12 12h16v12l-4 4H12zM24 28v-4h4M16 17h8M16 21h5"
               fill="none"
-              stroke="var(--ink)"
+              stroke="hsl(var(--primary-foreground))"
               strokeWidth="1.8"
               strokeLinecap="round"
               strokeLinejoin="round"
