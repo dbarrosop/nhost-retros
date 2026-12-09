@@ -5,7 +5,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../../lib/auth";
 import { AuthStore } from "../../lib/auth-store";
 import { createQueryClient } from "../../lib/query-client";
@@ -31,6 +31,8 @@ const reflectionQuestions: [Question, Question, Question] = [
     createdAt: "2026-10-03T00:00:00Z",
   },
 ];
+/** Board tests below pick the canvas unless a test asks for the wall. */
+let board: "canvas" | "wall" = "canvas";
 function setup(
   facilitator: boolean,
   path: string,
@@ -44,6 +46,7 @@ function setup(
   // Each test starts with only the view it asks for remembered.
   localStorage.removeItem("retro:view");
   if (rememberedView) localStorage.setItem("retro:view", rememberedView);
+  localStorage.setItem("retro:board", board);
   const client = createNhostClient({ storage: new MemoryStorage(), configure: [] });
   const session: Session = {
     accessToken: `e30.${btoa(JSON.stringify({ sub: "test", exp: Date.now() / 1000 + 900 }))}.test`,
@@ -1059,6 +1062,73 @@ describe("participant board", () => {
       screen.queryByRole("navigation", { name: "Question navigation" }),
     ).not.toBeInTheDocument();
     expect(app.requests.some((r) => r.query.includes("query QuestionAnswers"))).toBe(false);
+    app.queries.clear();
+  });
+});
+
+describe("wall board", () => {
+  beforeEach(() => {
+    board = "wall";
+  });
+  afterEach(() => {
+    board = "canvas";
+  });
+
+  it("shows a tab per question, groups cards by person, and adds cards from the bottom input", async () => {
+    const app = setup(false, `/sessions/${sessionId}`, true, false, reflectionQuestions);
+    const user = userEvent.setup();
+    const tabs = await screen.findByRole("tablist", { name: "Questions" });
+    expect(within(tabs).getAllByRole("tab")).toHaveLength(reflectionQuestions.length + 1);
+    expect(within(tabs).getByRole("tab", { name: /What can we do to improve/ })).toBeVisible();
+    const mine = await screen.findByRole("region", { name: "Your cards" });
+    expect(within(mine).getByText("A saved card")).toBeVisible();
+    const input = screen.getByRole("textbox", { name: "Your answer" });
+    await user.type(input, "Second thought{Enter}");
+    await waitFor(() => expect(within(mine).getByText("Second thought")).toBeVisible());
+    expect(within(mine).getAllByRole("article", { name: "Your card" })).toHaveLength(2);
+    expect(input).toHaveValue("");
+    // Shift+Enter is a new line, not a send.
+    await user.type(input, "line one{Shift>}{Enter}{/Shift}line two");
+    expect(input).toHaveValue("line one\nline two");
+    expect(
+      app.requests.filter((r) => r.query.includes("mutation AddAnswer")).map((r) => r.variables),
+    ).toEqual([{ questionId: reflectionQuestions[0]?.id, text: "Second thought" }]);
+    // Another tab shows that question's wall.
+    await user.click(
+      within(tabs).getByRole("tab", { name: new RegExp(reflectionQuestions[1]?.text ?? "") }),
+    );
+    expect(
+      await screen.findByRole("heading", { name: reflectionQuestions[1]?.text, level: 2 }),
+    ).toBeVisible();
+    app.queries.clear();
+  });
+
+  it("edits and deletes your own cards in place", async () => {
+    const app = setup(false, `/sessions/${sessionId}`, true);
+    const user = userEvent.setup();
+    const card = await screen.findByRole("article", { name: "Your card" });
+    await user.click(within(card).getByRole("button", { name: "Edit card" }));
+    const edit = within(card).getByRole("textbox", { name: "Edit your card" });
+    expect(edit).toHaveFocus();
+    await user.clear(edit);
+    await user.type(edit, "Edited card{Enter}");
+    await waitFor(() => expect(within(card).getByText("Edited card")).toBeVisible());
+    await user.click(within(card).getByRole("button", { name: "Delete card" }));
+    const mutations = app.requests.filter((r) => r.query.includes("mutation"));
+    expect(mutations.map((r) => r.variables)).toEqual([
+      { id: "answer", text: "Edited card" },
+      { id: "answer" },
+    ]);
+    app.queries.clear();
+  });
+
+  it("switches back to the canvas board and remembers it", async () => {
+    const app = setup(false, `/sessions/${sessionId}`, true);
+    const user = userEvent.setup();
+    const switcher = await screen.findByRole("group", { name: "Board style" });
+    await user.click(within(switcher).getByRole("button", { name: "Canvas" }));
+    expect(await screen.findByRole("group", { name: "Zoom" })).toBeVisible();
+    expect(localStorage.getItem("retro:board")).toBe("canvas");
     app.queries.clear();
   });
 });

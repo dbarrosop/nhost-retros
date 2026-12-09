@@ -5,6 +5,7 @@ import { homePath } from "../../lib/view";
 import { Answers } from "../answers/Answers";
 import { Improvements } from "../improvements/Improvements";
 import type { Question } from "../sessions/api";
+import { BoardSwitch } from "../wall/BoardSwitch";
 
 type View = { x: number; y: number; scale: number };
 const minScale = 0.1;
@@ -309,6 +310,7 @@ export function ParticipantQuestions({
             Edit questions
           </Link>
         )}
+        <BoardSwitch />
       </div>
       <div className="canvas-corner">
         <p className="canvas-hints">

@@ -251,7 +251,7 @@ function CardText({
 }
 
 /** Thumbs-up with the count; the names show on hover and to screen readers. */
-function Votes({
+export function Votes({
   answer,
   me,
   canVote = false,
