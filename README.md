@@ -162,6 +162,8 @@ browser-reachable AI base URL ending in `/v1`.
   fields or ticket URL fields. Review suggestions before applying them with the
   existing board controls.
 
+Open the assistant from the chat bubble in the bottom-right corner. You can
+expand the window or minimize it without losing a draft or interrupting a reply.
 Chats are saved in the project database and can be reopened in the same browser
 tab or deleted from the chat. The agents have no tools or ability to change retro
 content. Use a development stack and test data: sends go to staging and can

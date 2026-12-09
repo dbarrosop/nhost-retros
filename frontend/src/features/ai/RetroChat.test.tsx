@@ -32,7 +32,7 @@ const question = "What helped the team?";
 
 function setup(
   role: "user" | "facilitator",
-  settings: { complete?: boolean; board?: boolean } = {},
+  settings: { complete?: boolean; board?: boolean; waitForReply?: Promise<void> } = {},
 ) {
   const requests: {
     url: string;
@@ -51,6 +51,7 @@ function setup(
       if (url === `http://localhost:8090/v1/agents/sessions/${chatId}/messages`) {
         expect(options.redirect).toBe("error");
         expect(options.credentials).toBe("omit");
+        await settings.waitForReply;
         return new Response(
           "event: content_delta\ndata: Pairing helped \n\nevent: content_delta\ndata: me unblock reviews.\n\n" +
             (settings.complete === false ? "" : "event: done\ndata:\n\n"),
@@ -147,14 +148,61 @@ beforeEach(() => sessionStorage.clear());
 afterEach(() => vi.unstubAllGlobals());
 
 describe("retro AI chat", () => {
+  it("opens from the bubble, resizes, and keeps unsent text when minimized", async () => {
+    const requests = setup("user");
+    const user = userEvent.setup();
+    const launcher = await screen.findByRole("button", { name: "Open assistant chat" });
+    const chat = () => screen.getByRole("dialog", { name: "Reflection assistant" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await user.click(launcher);
+    expect(within(chat()).getByRole("heading", { name: "Reflection assistant" })).toHaveFocus();
+    expect(chat()).toHaveAttribute("data-expanded", "false");
+    await user.click(within(chat()).getByRole("button", { name: "Expand chat" }));
+    expect(chat()).toHaveAttribute("data-expanded", "true");
+    const composer = within(chat()).getByRole("textbox", { name: "Message the assistant" });
+    await user.type(composer, "Unsaved{Shift>}{Enter}{/Shift}thought");
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(launcher).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(within(chat()).getByRole("textbox", { name: "Message the assistant" })).toHaveValue(
+      "Unsaved\nthought",
+    );
+    await user.click(within(chat()).getByRole("button", { name: "Restore chat size" }));
+    expect(chat()).toHaveAttribute("data-expanded", "false");
+    await user.click(within(chat()).getByRole("button", { name: "Minimize chat" }));
+    expect(launcher).toHaveFocus();
+    expect(requests.some(({ message }) => message)).toBe(false);
+  });
+
+  it("keeps a pending reply when minimized and shows it on reopening", async () => {
+    let finishReply = () => {};
+    const waitForReply = new Promise<void>((resolve) => {
+      finishReply = resolve;
+    });
+    const requests = setup("facilitator", { waitForReply });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Open assistant chat" }));
+    await user.type(screen.getByRole("textbox", { name: "Message the assistant" }), "Help{Enter}");
+    await waitFor(() => expect(requests.filter(({ message }) => message)).toHaveLength(1));
+    await user.click(screen.getByRole("button", { name: "Minimize chat" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    finishReply();
+    await user.click(screen.getByRole("button", { name: "Open assistant chat" }));
+    expect(await screen.findByText("Pairing helped me unblock reviews.")).toBeVisible();
+    expect(requests.filter(({ message }) => message)).toHaveLength(1);
+    expect(requests.some(({ query }) => query?.includes("query getAgentSession"))).toBe(false);
+  });
+
   it("streams participant guidance and copies it into an unsaved card", async () => {
     const requests = setup("user");
     const user = await send();
     const draft = await screen.findByRole("button", { name: "Use as card draft" });
     await user.click(draft);
-    expect(screen.getByLabelText("New card for question 1")).toHaveValue(
-      "Pairing helped me unblock reviews.",
-    );
+    const card = screen.getByLabelText("New card for question 1");
+    expect(card).toHaveValue("Pairing helped me unblock reviews.");
+    expect(card).toHaveFocus();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     const call = requests.find(({ message }) => message);
     expect(call?.url).toBe(`http://localhost:8090/v1/agents/sessions/${chatId}/messages`);
     expect(call?.role).toBe("user");
@@ -211,7 +259,9 @@ describe("retro AI chat", () => {
     expect(screen.queryByText(/Do not render this snapshot/)).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Delete chat" }));
     await user.click(
-      within(screen.getByRole("dialog")).getByRole("button", { name: "Delete chat" }),
+      within(screen.getByRole("dialog", { name: "Delete this chat?" })).getByRole("button", {
+        name: "Delete chat",
+      }),
     );
     await waitFor(() => expect(sessionStorage.getItem(key)).toBeNull());
     expect(screen.queryByText("Earlier reflection")).not.toBeInTheDocument();

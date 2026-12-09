@@ -1893,31 +1893,222 @@ dialog .dialog-description {
   border: 0;
   font-size: 0.75rem;
 }
-.retro-chat {
-  margin-block: 1.5rem;
-  border: 1px solid var(--border);
-  border-radius: 0.75rem;
-  padding: 1rem;
+.workspace:has(.retro-chat-launcher) {
+  /* Leave room to scroll the last board controls clear of the launcher. */
+  padding-block-end: calc(5.5rem + env(safe-area-inset-bottom));
 }
-.retro-chat .text-form {
-  margin-top: 0.9rem;
+.retro-chat-launcher,
+.retro-chat-window {
+  --chat-right: max(clamp(0.75rem, 3vw, 2rem), env(safe-area-inset-right));
+  --chat-left: max(0.75rem, env(safe-area-inset-left));
+  --chat-bottom: max(clamp(0.75rem, 3vw, 2rem), env(safe-area-inset-bottom));
+  --chat-top: max(0.75rem, env(safe-area-inset-top));
+  position: fixed;
+  right: var(--chat-right);
+  bottom: var(--chat-bottom);
+  z-index: 9;
+}
+.retro-chat-launcher:not([hidden]) {
+  display: grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--ink);
+  box-shadow: 0 6px 24px #0007;
+}
+.retro-chat-launcher:hover:not(:disabled),
+.retro-chat-send:hover:not(:disabled) {
+  background: #d7f3df;
+}
+.retro-chat-launcher svg {
+  width: 1.65rem;
+  height: 1.65rem;
+}
+.retro-chat-window:not([hidden]) {
+  --chat-width: 26rem;
+  --chat-height: min(36rem, 78dvh);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: min(var(--chat-width), calc(100% - var(--chat-left) - var(--chat-right)));
+  height: min(
+    var(--chat-height),
+    calc(var(--chat-visible-height, 100dvh) - var(--chat-top) - var(--chat-bottom))
+  );
+  bottom: calc(var(--chat-bottom) + var(--chat-keyboard-offset, 0px));
+  overflow: hidden;
+  border: 1px solid #526457;
+  border-radius: 1rem;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 18px 56px #0009;
+  text-align: left;
+}
+.retro-chat-window[data-expanded="true"] {
+  --chat-width: 48rem;
+  --chat-height: min(54rem, 100dvh);
+}
+.retro-chat-header {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.55rem 0.65rem;
+  border-bottom: 1px solid var(--border);
+}
+.retro-chat-avatar {
+  display: grid;
+  place-items: center;
+  flex: 0 0 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background: #293d30;
+  color: var(--accent);
+}
+.retro-chat-header h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.25;
+}
+.retro-chat-actions {
+  display: flex;
+}
+.retro-chat-transcript {
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  padding: 0.75rem;
+}
+.retro-chat-transcript:focus-visible {
+  outline-offset: -3px;
+}
+.retro-chat-privacy {
+  margin: 0;
+  padding: 0.65rem 0.75rem;
+  border-radius: 0.65rem;
+  background: var(--background);
+  color: var(--muted);
+  font-size: 0.77rem;
+  line-height: 1.5;
+}
+.retro-chat-empty {
+  padding: 1rem 0.15rem;
+}
+.retro-chat-empty h3 {
+  margin: 0 0 0.3rem;
+  font-size: 1.1rem;
+}
+.retro-chat-empty p {
+  margin: 0 0 0.75rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.retro-chat-prompts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.retro-chat-prompts button,
+.retro-chat-line button {
+  min-height: 44px;
+  padding: 0.4rem 0.75rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  white-space: normal;
+  text-align: left;
 }
 .retro-chat-messages {
   display: grid;
-  gap: 0.7rem;
-  list-style: none;
+  gap: 0.8rem;
+  margin: 0.9rem 0 0;
   padding: 0;
+  list-style: none;
 }
 .retro-chat-line {
-  padding: 0.75rem;
+  width: fit-content;
+  max-width: 90%;
+  padding: 0.65rem 0.8rem;
   border: 1px solid var(--border);
-  border-radius: 0.5rem;
+  border-radius: 1rem 1rem 1rem 0.25rem;
+  background: #212a24;
   overflow-wrap: anywhere;
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+.retro-chat-line.retro-chat-user {
+  justify-self: end;
+  border-color: #3b5646;
+  border-radius: 1rem 1rem 0.25rem 1rem;
+  background: #2a4133;
+}
+.retro-chat-line strong {
+  color: var(--accent);
+  font-size: 0.74rem;
 }
 .retro-chat-line p {
-  margin: 0.25rem 0 0;
+  margin: 0.2rem 0 0;
   white-space: pre-wrap;
 }
 .retro-chat-line button {
-  margin-top: 0.65rem;
+  margin-top: 0.6rem;
+}
+.retro-chat-footer {
+  padding: 0.65rem 0.75rem;
+  border-top: 1px solid var(--border);
+}
+.retro-chat-footer p {
+  margin: 0 0 0.5rem;
+}
+.retro-chat-status {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+.retro-chat-status:empty {
+  margin: 0;
+}
+.retro-chat-composer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 0.55rem;
+}
+.retro-chat-composer textarea {
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.55rem 0.65rem;
+  resize: none;
+  border: 1px solid #58665c;
+  border-radius: 0.75rem;
+  background: var(--background);
+  color: var(--text);
+  line-height: 1.4;
+}
+.retro-chat-composer textarea:focus-visible {
+  outline-offset: 2px;
+}
+.retro-chat-send {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--ink);
+}
+@media (max-width: 480px) {
+  .retro-chat-header {
+    gap: 0.4rem;
+    padding-inline: 0.5rem;
+  }
+  .retro-chat-avatar {
+    flex-basis: 1.85rem;
+    height: 1.85rem;
+  }
 }

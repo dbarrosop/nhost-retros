@@ -1,5 +1,6 @@
 import { onlineManager } from "@tanstack/react-query";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ActionIcon, IconButton } from "../../components/IconButton";
 import { useAuth } from "../../lib/auth";
 import { isUuid } from "../../lib/ids";
 import { type AppRole, useRetroApi } from "../../lib/retro-api";
@@ -49,14 +50,61 @@ export function RetroChat({
   const mounted = useRef(false);
   const pending = useRef<AbortController | null>(null);
   const handle = useRef<AgentSession | null>(null);
+  const launcher = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const transcript = useRef<HTMLElement>(null);
+  const composer = useRef<HTMLTextAreaElement>(null);
+  const nextFocus = useRef<"launcher" | "heading" | null>(null);
+  const followLatest = useRef(true);
   const [lines, setLines] = useState<Line[]>([]);
   const [input, setInput] = useState("");
   const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [hasChat, setHasChat] = useState(() => isUuid(sessionStorage.getItem(storageKey) ?? ""));
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const id = useId();
+  const title = role === "user" ? "Reflection assistant" : "Facilitation assistant";
+
+  useLayoutEffect(() => {
+    if (nextFocus.current === "heading" && open) heading.current?.focus({ preventScroll: true });
+    if (nextFocus.current === "launcher" && !open) launcher.current?.focus({ preventScroll: true });
+    nextFocus.current = null;
+  }, [open]);
+
+  // Keep the latest message in view without pulling someone away from older messages.
+  useLayoutEffect(() => {
+    const area = transcript.current;
+    if (open && area && followLatest.current) {
+      area.scrollTop = lines.length ? area.scrollHeight : 0;
+    }
+  });
+
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const windowElement = panel.current;
+    if (!open || !viewport || !windowElement) return;
+    // Mobile keyboards often shrink only the visual viewport, not the fixed layout.
+    const fitVisibleViewport = () => {
+      if (viewport.scale !== 1) {
+        windowElement.style.removeProperty("--chat-visible-height");
+        windowElement.style.removeProperty("--chat-keyboard-offset");
+        return;
+      }
+      const keyboardOffset = Math.max(0, window.innerHeight - viewport.offsetTop - viewport.height);
+      windowElement.style.setProperty("--chat-visible-height", `${viewport.height}px`);
+      windowElement.style.setProperty("--chat-keyboard-offset", `${keyboardOffset}px`);
+    };
+    fitVisibleViewport();
+    viewport.addEventListener("resize", fitVisibleViewport);
+    viewport.addEventListener("scroll", fitVisibleViewport);
+    return () => {
+      viewport.removeEventListener("resize", fitVisibleViewport);
+      viewport.removeEventListener("scroll", fitVisibleViewport);
+    };
+  }, [open]);
 
   useEffect(() => {
     mounted.current = true;
@@ -133,9 +181,27 @@ export function RetroChat({
     return existing;
   }
 
+  function show() {
+    nextFocus.current = "heading";
+    setOpen(true);
+    if (hasChat && !handle.current) {
+      run(
+        restore,
+        "We couldn’t restore this chat. Check your connection or delete the chat to start over.",
+      );
+    }
+  }
+
+  function minimize() {
+    nextFocus.current = "launcher";
+    setOpen(false);
+  }
+
   function send() {
     if (disabled || busy || !input.trim()) return;
     const prompt = input;
+    followLatest.current = true;
+    composer.current?.focus({ preventScroll: true });
     run(async (operation) => {
       const message = plainText(prompt, maxMessage);
       const variables = { questionId, sessionId };
@@ -213,125 +279,203 @@ export function RetroChat({
   }
 
   return (
-    <section className="retro-chat" aria-labelledby={`${id}-heading`}>
-      <h3 id={`${id}-heading`}>
-        {role === "user" ? "Reflection assistant" : "Facilitation assistant"}
-      </h3>
-      <p className="field-hint">
-        {role === "user"
-          ? "Explore your ideas or draft a card. Sending shares this question and what you type with the AI gateway, not other participants."
-          : "Get suggestions for themes, groups and follow-ups. Sending shares excerpts from this question’s cards, theme names and follow-up actions with the AI gateway."}{" "}
-        Chats are stored by this project. The assistant never saves or changes retro content.
-      </p>
-      {!open ? (
-        <button
-          type="button"
-          className="secondary-button"
-          disabled={disabled}
-          onClick={() => {
-            setOpen(true);
-            run(
-              restore,
-              "We couldn’t restore this chat. Check your connection or delete the chat to start over.",
-            );
+    <>
+      <button
+        ref={launcher}
+        type="button"
+        className="retro-chat-launcher"
+        aria-label="Open assistant chat"
+        title={title}
+        aria-controls={`${id}-window`}
+        aria-expanded={open}
+        hidden={open}
+        disabled={disabled}
+        onClick={show}
+      >
+        <ActionIcon name="chat" />
+      </button>
+      <div
+        ref={panel}
+        id={`${id}-window`}
+        className="retro-chat-window"
+        role="dialog"
+        aria-labelledby={`${id}-heading`}
+        data-expanded={expanded}
+        hidden={!open}
+        onKeyDown={(event) => {
+          if (
+            event.key === "Escape" &&
+            !event.defaultPrevented &&
+            !event.nativeEvent.isComposing &&
+            !(event.target instanceof Element && event.target.closest("dialog"))
+          ) {
+            event.stopPropagation();
+            minimize();
+          }
+        }}
+      >
+        <header className="retro-chat-header">
+          <span className="retro-chat-avatar">
+            <ActionIcon name="chat" />
+          </span>
+          <h2 ref={heading} id={`${id}-heading`} tabIndex={-1}>
+            {title}
+          </h2>
+          <div className="retro-chat-actions">
+            {hasChat && (
+              <ConfirmAction
+                icon="delete"
+                label="Delete chat"
+                title="Delete this chat?"
+                description="Its saved messages will be removed from this project."
+                disabled={busy || disabled}
+                onConfirm={async () => {
+                  const saved = handle.current?.id ?? sessionStorage.getItem(storageKey);
+                  if (saved && isUuid(saved))
+                    await client.deleteSession(saved, options(new AbortController(), 12_000));
+                  sessionStorage.removeItem(storageKey);
+                  handle.current = null;
+                  setLines([]);
+                  setHasChat(false);
+                  setError("");
+                  setNotice("Chat deleted.");
+                  followLatest.current = true;
+                }}
+                afterConfirm={() => heading.current?.focus({ preventScroll: true })}
+              />
+            )}
+            <IconButton
+              label={expanded ? "Restore chat size" : "Expand chat"}
+              icon={expanded ? "restore" : "expand"}
+              onClick={() => setExpanded(!expanded)}
+            />
+            <IconButton label="Minimize chat" icon="minimize" onClick={minimize} />
+          </div>
+        </header>
+        <section
+          ref={transcript}
+          className="retro-chat-transcript"
+          aria-label="Chat transcript"
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: Keyboard users need to scroll the transcript independently.
+          tabIndex={0}
+          onScroll={(event) => {
+            const area = event.currentTarget;
+            followLatest.current = area.scrollHeight - area.scrollTop - area.clientHeight <= 48;
           }}
         >
-          Open assistant chat
-        </button>
-      ) : (
-        <>
-          <ol className="retro-chat-messages" aria-label="Chat messages">
-            {lines.map((line) => (
-              <li key={line.id} className={`retro-chat-line retro-chat-${line.role}`}>
-                <strong>{line.role === "user" ? "You" : "Assistant"}</strong>
-                <p>{line.text}</p>
-                {onDraft && line.draftable && Array.from(line.text.trim()).length <= maxMessage && (
+          <p className="retro-chat-privacy" id={`${id}-privacy`}>
+            {role === "user"
+              ? "Sending shares this question and what you type with the AI gateway, not other participants."
+              : "Sending shares excerpts from this question’s cards, theme names and follow-up actions with the AI gateway."}{" "}
+            Chats are stored by this project. The assistant never changes retro content.
+          </p>
+          {lines.length === 0 && !hasChat && (
+            <div className="retro-chat-empty">
+              <h3>How can I help?</h3>
+              <p>
+                {role === "user"
+                  ? "Explore an idea or draft a reflection card."
+                  : "Find themes, group cards or draft follow-up actions."}
+              </p>
+              <fieldset className="retro-chat-prompts" aria-label="Suggested prompts">
+                {prompts[role].map((prompt) => (
                   <button
+                    key={prompt}
                     type="button"
                     className="secondary-button"
-                    disabled={busy || disabled || draftBlocked}
-                    onClick={() => onDraft(line.text.trim())}
+                    disabled={busy || disabled}
+                    onClick={() => {
+                      setInput(prompt);
+                      composer.current?.focus();
+                    }}
                   >
-                    Use as card draft
+                    {prompt}
                   </button>
-                )}
-              </li>
-            ))}
-          </ol>
-          {draftBlocked && onDraft && (
+                ))}
+              </fieldset>
+            </div>
+          )}
+          {lines.length > 0 && (
+            <ol className="retro-chat-messages" aria-label="Chat messages">
+              {lines.map((line) => (
+                <li key={line.id} className={`retro-chat-line retro-chat-${line.role}`}>
+                  <strong>{line.role === "user" ? "You" : "Assistant"}</strong>
+                  <p>{line.text}</p>
+                  {onDraft &&
+                    line.draftable &&
+                    Array.from(line.text.trim()).length <= maxMessage && (
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        disabled={busy || disabled || draftBlocked}
+                        onClick={() => {
+                          onDraft(line.text.trim());
+                          // The card editor takes focus; don't send it back to the launcher.
+                          setOpen(false);
+                        }}
+                      >
+                        Use as card draft
+                      </button>
+                    )}
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
+        <footer className="retro-chat-footer">
+          {draftBlocked && onDraft && lines.some((line) => line.draftable) && (
             <p className="field-hint">
               Save or clear your current card draft before copying a suggestion.
             </p>
           )}
-          <div className="action-row">
-            {prompts[role].map((prompt) => (
-              <button
-                key={prompt}
-                type="button"
-                className="secondary-button"
-                disabled={busy || disabled}
-                onClick={() => setInput(prompt)}
-              >
-                {prompt}
-              </button>
-            ))}
-          </div>
-          <form
-            className="text-form"
-            aria-busy={busy}
-            onSubmit={(event) => {
-              event.preventDefault();
-              send();
-            }}
-          >
-            <label htmlFor={`${id}-prompt`}>Message the assistant</label>
-            <textarea
-              id={`${id}-prompt`}
-              rows={3}
-              value={input}
-              maxLength={maxMessage}
-              disabled={busy || disabled}
-              onChange={(event) => setInput(event.target.value)}
-            />
-            <div className="action-row">
-              <button
-                className="primary-link"
-                type="submit"
-                disabled={busy || disabled || !input.trim()}
-              >
-                Send message
-              </button>
-              {hasChat && (
-                <ConfirmAction
-                  label="Delete chat"
-                  title="Delete this chat?"
-                  description="Its saved messages will be removed from this project."
-                  disabled={busy || disabled}
-                  onConfirm={async () => {
-                    const saved = handle.current?.id ?? sessionStorage.getItem(storageKey);
-                    if (saved && isUuid(saved))
-                      await client.deleteSession(saved, options(new AbortController(), 12_000));
-                    sessionStorage.removeItem(storageKey);
-                    handle.current = null;
-                    setLines([]);
-                    setHasChat(false);
-                    setError("");
-                    setNotice("Chat deleted.");
-                  }}
-                />
-              )}
-            </div>
-          </form>
-          <p role="status" className="field-hint">
-            {busy ? "Working on your chat…" : notice}
-          </p>
           {error && (
             <p role="alert" className="form-error">
               {error}
             </p>
           )}
-        </>
-      )}
-    </section>
+          <p role="status" className="retro-chat-status">
+            {disabled ? "Chat is unavailable right now." : busy ? "Working on your chat…" : notice}
+          </p>
+          <form
+            className="retro-chat-composer"
+            onSubmit={(event) => {
+              event.preventDefault();
+              send();
+            }}
+          >
+            <label htmlFor={`${id}-prompt`} className="sr-only">
+              Message the assistant
+            </label>
+            <textarea
+              ref={composer}
+              id={`${id}-prompt`}
+              rows={2}
+              placeholder="Message the assistant…"
+              aria-describedby={`${id}-privacy`}
+              value={input}
+              maxLength={maxMessage}
+              disabled={disabled}
+              readOnly={busy}
+              onChange={(event) => setInput(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                  event.preventDefault();
+                  send();
+                }
+              }}
+            />
+            <button
+              className="retro-chat-send"
+              type="submit"
+              aria-label="Send message"
+              title="Send message"
+              disabled={busy || disabled || !input.trim()}
+            >
+              <ActionIcon name="send" />
+            </button>
+          </form>
+        </footer>
+      </div>
+    </>
   );
 }
