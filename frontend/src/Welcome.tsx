@@ -1,4 +1,5 @@
-import { Link } from "@tanstack/react-router";
+import { Link, Navigate } from "@tanstack/react-router";
+import { useAuth } from "./lib/auth";
 
 const steps = [
   {
@@ -21,6 +22,9 @@ const steps = [
 ];
 
 export function Welcome() {
+  const { session, ready } = useAuth();
+  // Signed in, home is your retrospectives; the intro is for people arriving.
+  if (ready && session) return <Navigate to="/workspace" replace />;
   return (
     <main id="main-content" tabIndex={-1}>
       <section className="welcome-hero" aria-labelledby="welcome-title">
