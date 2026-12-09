@@ -3275,3 +3275,13 @@ dialog .dialog-description {
   align-items: center;
   gap: 0.4rem;
 }
+.setup-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.setup-open-board {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}

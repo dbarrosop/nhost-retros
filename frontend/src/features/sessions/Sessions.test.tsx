@@ -474,6 +474,38 @@ describe("authorized retrospective workspace", () => {
     app.queries.clear();
   });
 
+  it("opens the board from the edit page, asking first about an unsaved question", async () => {
+    const app = setup(true, `/facilitate/${sessionId}`);
+    const user = userEvent.setup();
+    const open = await screen.findByRole("link", { name: "Open board" });
+    expect(open).toHaveAttribute("href", `/sessions/${sessionId}`);
+    await user.type(screen.getByRole("textbox", { name: "Add a question" }), "Half typed");
+    await user.click(open);
+    const dialog = await screen.findByRole("dialog", { name: "Leave without saving?" });
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(app.router.state.location.pathname).toBe(`/facilitate/${sessionId}`);
+    expect(screen.getByRole("textbox", { name: "Add a question" })).toHaveValue("Half typed");
+    await user.click(screen.getByRole("link", { name: "Open board" }));
+    await user.click(
+      within(await screen.findByRole("dialog", { name: "Leave without saving?" })).getByRole(
+        "button",
+        { name: "Leave" },
+      ),
+    );
+    await waitFor(() => expect(app.router.state.location.pathname).toBe(`/sessions/${sessionId}`));
+    expect(app.requests.some((r) => r.query.includes("mutation AddQuestion"))).toBe(false);
+    app.queries.clear();
+  });
+
+  it("opens the board straight away when nothing is unsaved", async () => {
+    const app = setup(true, `/facilitate/${sessionId}`);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("link", { name: "Open board" }));
+    await waitFor(() => expect(app.router.state.location.pathname).toBe(`/sessions/${sessionId}`));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    app.queries.clear();
+  });
+
   it("asks before leaving a draft with changes, and stays when you cancel", async () => {
     const app = setup(true, "/facilitate/new");
     const user = userEvent.setup();
@@ -993,8 +1025,8 @@ describe("participant board", () => {
     for (const question of reflectionQuestions)
       expect(await screen.findByRole("heading", { name: question.text })).toBeVisible();
     expect(screen.queryAllByRole("link", { name: /Open board for question/ })).toHaveLength(0);
-    // No way to the board before Save.
-    expect(screen.queryByRole("link", { name: "Open board" })).toBeNull();
+    // A saved retro's board is one click away from its setup.
+    expect(screen.getByRole("link", { name: "Open board" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Save and open board" })).toBeVisible();
     expect(
       screen.queryByRole("navigation", { name: "Question navigation" }),

@@ -1,11 +1,13 @@
-import { Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
+import { useRef, useState } from "react";
+import { ActionIcon } from "../../components/IconButton";
 import { useAuth } from "../../lib/auth";
+import { useDrafts } from "../../lib/drafts";
 import { type AppRole, changeFailed, readFailed } from "../../lib/retro-api";
 import { addQuestion, deleteQuestion, editQuestion } from "../questions/api";
 import { Questions } from "../questions/Questions";
 import { type Question, useSession } from "./api";
-import { ConfirmAction, useChange } from "./controls";
+import { ConfirmAction, Confirmation, useChange } from "./controls";
 import { deleteSession, endSession, renameSession } from "./facilitator-api";
 import { Participants } from "./Participants";
 import { NameInput, QuestionTiles, SetupPage, SetupSection } from "./SetupParts";
@@ -71,47 +73,77 @@ function EditRetro({
   const navigate = useNavigate();
   const [renameFailed, setRenameFailed] = useState(false);
   const locked = session.ended || readOnly;
+  // Questions save on Save/Add; text typed but not sent yet lives in drafts.
+  const drafts = useDrafts();
+  const prefix = `question:${id}:`;
+  const unsavedKeys = () =>
+    [...(drafts?.entries() ?? [])]
+      .filter(([key, text]) => {
+        if (!key.startsWith(prefix)) return false;
+        const target = key.slice(prefix.length);
+        if (target === "new") return text.trim() !== "";
+        const question = session.questions.find((q) => q.id === target);
+        return !!question && text.trim() !== question.text;
+      })
+      .map(([key]) => key);
+  const check = useRef(unsavedKeys);
+  check.current = unsavedKeys;
+  const blocker = useBlocker({
+    shouldBlockFn: () => check.current().length > 0,
+    enableBeforeUnload: () => check.current().length > 0,
+    withResolver: true,
+  });
   return (
     <SetupPage
       crumb={session.name}
       title={session.ended ? "Ended retrospective" : "Edit retrospective"}
       actions={
-        !readOnly && (
-          <fieldset className="title-actions" aria-label="Session actions">
-            {!session.ended && (
+        <span className="setup-header-actions">
+          <Link
+            className="secondary-button setup-open-board"
+            to="/sessions/$sessionId"
+            params={{ sessionId: id }}
+          >
+            <ActionIcon name="board" />
+            Open board
+          </Link>
+          {!readOnly && (
+            <fieldset className="title-actions" aria-label="Session actions">
+              {!session.ended && (
+                <ConfirmAction
+                  label="End session"
+                  icon="end"
+                  title="End this retrospective?"
+                  description="Ending is permanent. The session name, questions, answer cards and votes will be frozen, including changes from other open tabs. Participants will also see the themes. You can still tick improvements. You cannot reopen it."
+                  disabled={change.isPending}
+                  onConfirm={() =>
+                    change.mutateAsync({
+                      query: endSession,
+                      variables: { id },
+                      field: "updateRetroSessions",
+                    })
+                  }
+                  afterConfirm={() => document.getElementById("session-title")?.focus()}
+                />
+              )}
               <ConfirmAction
-                label="End session"
-                icon="end"
-                title="End this retrospective?"
-                description="Ending is permanent. The session name, questions, answer cards and votes will be frozen, including changes from other open tabs. Participants will also see the themes. You can still tick improvements. You cannot reopen it."
+                label="Delete retrospective"
+                icon="delete"
+                title="Delete this retrospective?"
+                description="Its questions, cards, likes, participants and improvements are deleted for everyone. This cannot be undone."
                 disabled={change.isPending}
-                onConfirm={() =>
-                  change.mutateAsync({
-                    query: endSession,
+                onConfirm={async () => {
+                  await change.mutateAsync({
+                    query: deleteSession,
                     variables: { id },
-                    field: "updateRetroSessions",
-                  })
-                }
-                afterConfirm={() => document.getElementById("session-title")?.focus()}
+                    field: "deleteRetroSessions",
+                  });
+                  await navigate({ to: "/facilitate" });
+                }}
               />
-            )}
-            <ConfirmAction
-              label="Delete retrospective"
-              icon="delete"
-              title="Delete this retrospective?"
-              description="Its questions, cards, likes, participants and improvements are deleted for everyone. This cannot be undone."
-              disabled={change.isPending}
-              onConfirm={async () => {
-                await change.mutateAsync({
-                  query: deleteSession,
-                  variables: { id },
-                  field: "deleteRetroSessions",
-                });
-                await navigate({ to: "/facilitate" });
-              }}
-            />
-          </fieldset>
-        )
+            </fieldset>
+          )}
+        </span>
       }
       footer={
         // Everything here saves as you go; this is the way on to the board.
@@ -184,6 +216,21 @@ function EditRetro({
         )}
       </SetupSection>
       <Participants sessionId={id} ended={session.ended} />
+      {blocker.status === "blocked" && (
+        <Confirmation
+          title="Leave without saving?"
+          description="You have a question you haven't saved yet. If you leave now, it's lost."
+          label="Leave"
+          danger
+          onConfirm={async () => {
+            for (const key of unsavedKeys()) drafts?.delete(key);
+            blocker.proceed();
+          }}
+          onClose={(confirmed) => {
+            if (!confirmed) blocker.reset();
+          }}
+        />
+      )}
     </SetupPage>
   );
 }
