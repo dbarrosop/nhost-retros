@@ -2,6 +2,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { IconButton } from "../../components/IconButton";
 import { ParticipantAvatar } from "../../components/ParticipantAvatar";
+import { useAuth } from "../../lib/auth";
 import { changeFailed, useRetroApi, useRetroQuery } from "../../lib/retro-api";
 import { addQuestion } from "../questions/api";
 import { useSessions } from "./api";
@@ -18,6 +19,7 @@ const accountsQuery = `query ParticipantAccounts {
 /** A new retro lives only on this page until Save: leaving it creates nothing. */
 export function NewRetro() {
   const api = useRetroApi("facilitator");
+  const me = useAuth().session?.user?.id;
   const navigate = useNavigate();
   const sessions = useSessions("facilitator");
   const accounts = useRetroQuery<{ retroParticipantAccounts: ParticipantAccount[] }>(
@@ -37,7 +39,7 @@ export function NewRetro() {
   const title =
     name ?? monthlyName(sessions.data?.retroSessions.map((session) => session.name) ?? []);
   const available = (accounts.data?.retroParticipantAccounts ?? []).filter(
-    (account) => !people.some((person) => person.id === account.id),
+    (account) => account.id !== me && !people.some((person) => person.id === account.id),
   );
 
   const save = async () => {
@@ -53,9 +55,11 @@ export function NewRetro() {
       // One at a time, so they keep their order.
       for (const question of questions)
         await api.request(addQuestion, { sessionId, text: question.text });
-      if (people.length > 0)
+      // You're always in a retro you create, so its board opens for you.
+      const members = new Set([...(me ? [me] : []), ...people.map((person) => person.id)]);
+      if (members.size > 0)
         await api.request(addParticipants, {
-          objects: people.map((person) => ({ sessionId, userId: person.id })),
+          objects: [...members].map((userId) => ({ sessionId, userId })),
         });
       await api.invalidate();
       await navigate({ to: "/sessions/$sessionId", params: { sessionId } });

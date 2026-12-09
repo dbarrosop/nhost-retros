@@ -106,6 +106,7 @@ function setup(
         name,
         ended,
         createdAt: "2026-10-01T00:00:00Z",
+        participants: [{ userId: "test" }],
         improvements: withFollowUp
           ? [
               {
@@ -393,7 +394,7 @@ describe("authorized retrospective workspace", () => {
   });
 
   it("gives facilitators an Edit button on each card, while the card opens the board", async () => {
-    const app = setup(true, "/facilitate");
+    const app = setup(true, "/facilitate", false, true);
     const active = await screen.findByRole("list", { name: "Active retrospectives" });
     expect(within(active).getByRole("link", { name: "October retrospective" })).toHaveAttribute(
       "href",
@@ -402,6 +403,13 @@ describe("authorized retrospective workspace", () => {
     expect(
       within(active).getByRole("link", { name: "Edit October retrospective" }),
     ).toHaveAttribute("href", `/facilitate/${sessionId}`);
+    // A retro you aren't in has no board for you yet, so its card opens setup.
+    const past = screen.getByRole("list", { name: "Ended retrospectives" });
+    expect(within(past).getByRole("link", { name: "September retrospective" })).toHaveAttribute(
+      "href",
+      "/facilitate/33333333-3333-4333-8333-333333333333",
+    );
+    expect(within(past).getByText("You're not in this one")).toBeVisible();
     app.queries.clear();
   });
 
@@ -481,7 +489,13 @@ describe("authorized retrospective workspace", () => {
       { name: monthlyName(["October retrospective"]) },
       { sessionId: "new-session", text: "What made us proud?" },
       { sessionId: "new-session", text: "What next?" },
-      { objects: [{ sessionId: "new-session", userId: "bob" }] },
+      // You're added to the retro you create, with the people you picked.
+      {
+        objects: [
+          { sessionId: "new-session", userId: "test" },
+          { sessionId: "new-session", userId: "bob" },
+        ],
+      },
     ]);
     app.queries.clear();
   });

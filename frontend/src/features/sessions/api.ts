@@ -21,12 +21,14 @@ export type SessionOverview = RetroSession & {
     }[];
   }[];
   improvements: { id: string; done: boolean }[];
+  participants: { userId: string }[];
 };
 export const sessionsOverviewQuery = `query SessionsOverview {
   retroSessions(order_by: [{createdAt: desc}, {id: desc}]) {
     id name ended createdAt
     questions { id answers { author { id displayName email } } }
     improvements { id done }
+    participants { userId }
   }
 }`;
 export const useSessionsOverview = (role: AppRole) =>

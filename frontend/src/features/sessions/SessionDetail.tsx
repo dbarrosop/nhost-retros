@@ -2,6 +2,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { flushSync } from "react-dom";
 import { IconButton } from "../../components/IconButton";
+import { useAuth } from "../../lib/auth";
 import { useDrafts } from "../../lib/drafts";
 import { type AppRole, readFailed } from "../../lib/retro-api";
 import { Questions } from "../questions/Questions";
@@ -12,6 +13,7 @@ import { Participants } from "./Participants";
 
 export function SessionDetail({ id, role }: { id: string; role: AppRole }) {
   const query = useSession(role, id);
+  const facilitator = !!useAuth().session?.user?.roles.includes("facilitator");
   const change = useChange(role);
   const navigate = useNavigate();
   const drafts = useDrafts();
@@ -36,8 +38,17 @@ export function SessionDetail({ id, role }: { id: string; role: AppRole }) {
         <p role="alert">{readFailed}</p>
       ) : !session ? (
         <div className="empty-state">
-          <h1>Session unavailable</h1>
-          <p>It may have been deleted, or your access has changed.</p>
+          <h1>You're not in this retrospective</h1>
+          {facilitator ? (
+            <p>
+              Add yourself as a participant to open its board.{" "}
+              <Link to="/facilitate/$sessionId" params={{ sessionId: id }}>
+                Go to its setup
+              </Link>
+            </p>
+          ) : (
+            <p>Ask a facilitator to add you, or it may have been deleted.</p>
+          )}
         </div>
       ) : (
         <>

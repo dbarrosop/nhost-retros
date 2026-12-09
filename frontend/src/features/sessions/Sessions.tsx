@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { ActionIcon } from "../../components/IconButton";
 import { ParticipantAvatar } from "../../components/ParticipantAvatar";
+import { useAuth } from "../../lib/auth";
 import { type AppRole, readFailed } from "../../lib/retro-api";
 import { type SessionOverview, useSessionsOverview } from "./api";
 
@@ -107,6 +108,10 @@ function SessionCard({
   session: SessionOverview;
   facilitating: boolean;
 }) {
+  const me = useAuth().session?.user?.id;
+  // A facilitator who isn't in a retro has no board there yet: open its setup instead.
+  const member = (session.participants ?? []).some((p) => p.userId === me);
+  const opensSetup = facilitating && !member;
   const people = new Map<string, string>();
   for (const question of session.questions ?? [])
     for (const answer of question.answers ?? [])
@@ -120,7 +125,7 @@ function SessionCard({
           {/* The whole card opens the board; this link stretches over it. */}
           <Link
             className="session-card-link"
-            to="/sessions/$sessionId"
+            to={opensSetup ? "/facilitate/$sessionId" : "/sessions/$sessionId"}
             params={{ sessionId: session.id }}
           >
             {session.name}
@@ -135,6 +140,7 @@ function SessionCard({
           <span className={`session-state ${session.ended ? "ended" : ""}`}>
             {session.ended ? "Ended" : "Active"}
           </span>
+          {opensSetup && <span>You're not in this one</span>}
         </p>
       </div>
       <dl className="session-stats">
