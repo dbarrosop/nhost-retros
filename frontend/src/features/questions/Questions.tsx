@@ -15,8 +15,10 @@ export function Questions({
   role,
   readOnly = false,
   name,
+  createdAt,
 }: {
   name?: string;
+  createdAt?: string;
   questions: Question[];
   sessionId: string;
   ended: boolean;
@@ -32,6 +34,7 @@ export function Questions({
       <ParticipantQuestions
         sessionId={sessionId}
         name={name ?? ""}
+        createdAt={createdAt ?? ""}
         questions={questions}
         ended={ended}
         readOnly={readOnly}

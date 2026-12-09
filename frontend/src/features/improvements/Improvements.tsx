@@ -1,0 +1,166 @@
+import { useId } from "react";
+import { IconButton } from "../../components/IconButton";
+import { useAuth } from "../../lib/auth";
+import { readFailed, useRetroQuery } from "../../lib/retro-api";
+import { TextForm, useChange } from "../sessions/controls";
+import {
+  addImprovement,
+  bringOver,
+  deleteImprovement,
+  type Improvement,
+  type ImprovementsResult,
+  improvementsQuery,
+  type PreviousResult,
+  previousQuery,
+  setDone,
+} from "./api";
+
+/** The board's last group: a to-do list only facilitators write and tick. */
+export function Improvements({
+  sessionId,
+  createdAt,
+  ended,
+  readOnly,
+}: {
+  sessionId: string;
+  createdAt: string;
+  ended: boolean;
+  readOnly: boolean;
+}) {
+  const { session } = useAuth();
+  const facilitator = !!session?.user?.roles.includes("facilitator");
+  const heading = useId();
+  const query = useRetroQuery<ImprovementsResult>(
+    "user",
+    ["improvements", sessionId],
+    improvementsQuery,
+    { sessionId },
+  );
+  const change = useChange("facilitator");
+  const items = query.data?.retroSessions[0]?.improvements ?? [];
+  const locked = !facilitator || readOnly || query.isError;
+  return (
+    <section className="board-section improvements" aria-labelledby={heading}>
+      <header className="board-section-header">
+        <p className="board-section-number">Improvements</p>
+        <h2 id={heading}>What can we do to improve?</h2>
+      </header>
+      {query.isError && <p role="alert">{readFailed}</p>}
+      {items.length > 0 && (
+        <ul className="todo-list" aria-label="Improvements">
+          {items.map((item) => (
+            <TodoItem key={item.id} item={item} locked={locked} />
+          ))}
+        </ul>
+      )}
+      {query.isSuccess && items.length === 0 && (
+        <p className="field-hint">
+          {facilitator ? "Nothing yet." : "The facilitator adds improvements here."}
+        </p>
+      )}
+      {facilitator && !readOnly && (
+        <TextForm
+          draftKey={`new-improvement:${sessionId}`}
+          label="Add an improvement"
+          inline
+          maximum={500}
+          submit="Add"
+          disabled={query.isError}
+          onSave={(text) =>
+            change.mutateAsync({
+              query: addImprovement,
+              variables: { sessionId, text },
+              field: "insertRetroImprovements",
+            })
+          }
+        />
+      )}
+      {facilitator && !ended && !readOnly && (
+        <FromLastRetro sessionId={sessionId} createdAt={createdAt} />
+      )}
+    </section>
+  );
+}
+
+function TodoItem({ item, locked }: { item: Improvement; locked: boolean }) {
+  const change = useChange("facilitator");
+  const id = useId();
+  return (
+    <li className={`todo-item ${item.done ? "done" : ""}`}>
+      <input
+        id={id}
+        type="checkbox"
+        checked={item.done}
+        disabled={locked || change.isPending}
+        onChange={(event) =>
+          void change
+            .mutateAsync({
+              query: setDone,
+              variables: { id: item.id, done: event.target.checked },
+              field: "updateRetroImprovements",
+            })
+            .catch(() => {})
+        }
+      />
+      <label htmlFor={id}>{item.text}</label>
+      {item.movedToSessionId && <span className="todo-tag">Moved</span>}
+      {!locked && (
+        <IconButton
+          label={`Delete improvement: ${item.text}`}
+          icon="delete"
+          disabled={change.isPending}
+          onClick={() =>
+            void change
+              .mutateAsync({
+                query: deleteImprovement,
+                variables: { id: item.id },
+                field: "deleteRetroImprovements",
+              })
+              .catch(() => {})
+          }
+        />
+      )}
+    </li>
+  );
+}
+
+/** Unfinished items from the previous retro, one click to bring each here. */
+function FromLastRetro({ sessionId, createdAt }: { sessionId: string; createdAt: string }) {
+  const query = useRetroQuery<PreviousResult>(
+    "facilitator",
+    ["previous-improvements", sessionId],
+    previousQuery,
+    { sessionId, before: createdAt },
+  );
+  const change = useChange("facilitator");
+  const previous = query.data?.retroSessions[0];
+  if (!previous?.improvements?.length) return null;
+  return (
+    <div className="from-last-retro">
+      <p className="small-label">Not done in {previous.name}</p>
+      <ul className="todo-list">
+        {previous.improvements.map((item) => (
+          <li key={item.id} className="todo-item carried">
+            <span>{item.text}</span>
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={change.isPending}
+              onClick={() =>
+                void change
+                  .mutateAsync({
+                    query: bringOver,
+                    variables: { id: item.id, sessionId, text: item.text },
+                    field: "insertRetroImprovements",
+                  })
+                  .catch(() => {})
+              }
+            >
+              Bring over
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

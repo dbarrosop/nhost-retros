@@ -101,6 +101,16 @@ function setup(
         name,
         ended,
         createdAt: "2026-10-01T00:00:00Z",
+        improvements: withFollowUp
+          ? [
+              {
+                id: "improvement",
+                text: "Publish release notes",
+                done: false,
+                movedToSessionId: null,
+              },
+            ]
+          : [],
         questions: questions.map((question) => ({
           ...question,
           followUps:
@@ -425,27 +435,15 @@ describe("authorized retrospective workspace", () => {
     app.queries.clear();
   });
 
-  it("summarizes question follow-ups for facilitators after ending without querying them for participants", async () => {
-    const app = setup(true, `/facilitate/${sessionId}`, false, false, undefined, true);
-    await screen.findByText("Publish release notes");
-    const summary = within(screen.getByRole("region", { name: "Follow-ups" }));
-    expect(summary.getByText("Owner: Alice (alice@example.com)")).toBeVisible();
-    expect(summary.getByRole("link", { name: "What helped?" })).toHaveAttribute(
-      "href",
-      `/facilitate/${sessionId}/questions/${questionId}`,
-    );
-    app.setEnded();
-    await act(async () => {
-      await app.queries.invalidateQueries();
-    });
-    expect(summary.getByText("Publish release notes")).toBeVisible();
-    app.queries.clear();
-  });
-  it("shows the facilitator's tasks to participants in the Improvements section", async () => {
+  it("shows improvements to participants as a read-only to-do list", async () => {
     const app = setup(false, `/sessions/${sessionId}`, false, false, undefined, true);
     const improvements = await screen.findByRole("region", { name: "What can we do to improve?" });
-    expect(await within(improvements).findByText("Publish release notes")).toBeVisible();
-    expect(within(improvements).queryByRole("button", { name: "+ Add task" })).toBeNull();
+    const item = await within(improvements).findByRole("checkbox", {
+      name: "Publish release notes",
+    });
+    expect(item).not.toBeChecked();
+    expect(item).toBeDisabled();
+    expect(within(improvements).queryByLabelText("Add an improvement")).toBeNull();
     expect(app.roles.every((role) => role === "user")).toBe(true);
     app.queries.clear();
   });
@@ -454,7 +452,7 @@ describe("authorized retrospective workspace", () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "End session" }));
     expect(screen.getByRole("dialog")).toHaveTextContent(
-      "All enrolled participants will be able to read everyone’s cards, authors, themes and follow-ups.",
+      "Participants will also see the themes. You can still tick improvements.",
     );
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
     expect(app.requests.some((request) => request.query.includes("mutation EndSession"))).toBe(
@@ -465,13 +463,10 @@ describe("authorized retrospective workspace", () => {
   it("links participants from an ended board to each question's themes and follow-ups", async () => {
     const app = setup(false, `/sessions/${sessionId}`, true, false, undefined, true, true);
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("link", { name: "Themes and follow-ups →" }));
+    await user.click(await screen.findByRole("link", { name: "Themes →" }));
     expect(await screen.findByRole("region", { name: "Reflection board" })).toBeVisible();
     expect(await screen.findByRole("article", { name: "Card 1 by Alice" })).toHaveTextContent(
       "A saved card",
-    );
-    expect(await screen.findByRole("region", { name: "Follow-ups" })).toHaveTextContent(
-      "Publish release notes",
     );
     expect(
       screen.queryByRole("button", {
@@ -509,7 +504,6 @@ describe("authorized retrospective workspace", () => {
       true,
     );
     expect(await screen.findByRole("article", { name: "Card 1 by Alice" })).toBeVisible();
-    expect(await screen.findByText("Publish release notes")).toBeVisible();
     expect(app.roles.every((role) => role === "user")).toBe(true);
     expect(
       screen.queryByRole("button", {
@@ -518,21 +512,27 @@ describe("authorized retrospective workspace", () => {
     ).not.toBeInTheDocument();
     app.queries.clear();
   });
-  it("keeps follow-up creation available on an ended facilitator board", async () => {
-    const app = setup(true, `/facilitate/${sessionId}/questions/${questionId}`);
-    await screen.findByRole("form", { name: "New follow-up" });
-    app.setEnded();
-    await act(async () => {
-      await app.queries.invalidateQueries();
-    });
-    expect(
-      await screen.findByText(/facilitators can still manage themes, grouping and follow-ups/),
-    ).toBeVisible();
-    expect(screen.getByRole("button", { name: "Add follow-up" })).not.toHaveAttribute(
-      "aria-disabled",
-      "true",
+  it("lets facilitators add, tick and bring over improvements on the board", async () => {
+    const app = setup(true, `/sessions/${sessionId}`, false, false, undefined, true);
+    const user = userEvent.setup();
+    const improvements = await screen.findByRole("region", { name: "What can we do to improve?" });
+    await user.click(
+      await within(improvements).findByRole("checkbox", { name: "Publish release notes" }),
     );
-    expect(screen.getByRole("form", { name: "New follow-up" })).toBeVisible();
+    await user.type(within(improvements).getByLabelText("Add an improvement"), "Ship smaller PRs");
+    await user.click(within(improvements).getByRole("button", { name: "Add" }));
+    await user.click(await within(improvements).findByRole("button", { name: "Bring over" }));
+    await waitFor(() =>
+      expect(app.requests.some((r) => r.query.includes("mutation BringOverImprovement"))).toBe(
+        true,
+      ),
+    );
+    const mutations = app.requests.filter((r) => r.query.includes("mutation"));
+    expect(mutations.map((r) => r.variables)).toEqual([
+      { id: "improvement", done: true },
+      { sessionId, text: "Ship smaller PRs" },
+      { id: "improvement", sessionId, text: "Publish release notes" },
+    ]);
     app.queries.clear();
   });
   it.each([

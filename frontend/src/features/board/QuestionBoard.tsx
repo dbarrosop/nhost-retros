@@ -23,7 +23,6 @@ import {
 } from "../../lib/retro-api";
 import { LiveCursors, PresenceStrip, useTrackPointer } from "../../presence/LiveCursors";
 import { usePresence } from "../../presence/usePresence";
-import { FollowUps } from "../follow-ups/FollowUps";
 import { useSession } from "../sessions/api";
 import { AnswerCard, dragControlId, personTone } from "./AnswerCard";
 import {
@@ -126,20 +125,14 @@ export function QuestionBoard({
             <h1>{question.text}</h1>
             <p className="hero-description">
               {role === "user"
-                ? "Explore everyone’s reflections, themes and follow-ups. This board is read-only."
+                ? "Explore everyone’s reflections and themes. This board is read-only."
                 : "Find the themes in your team’s reflections. Participants can see this board and its authors once the session ends."}
               {role === "facilitator" &&
                 session.ended &&
-                " Answer content is permanently frozen; facilitators can still manage themes, grouping and follow-ups."}
+                " Answer content is permanently frozen; facilitators can still manage themes and grouping."}
             </p>
           </div>
           <BoardWorkspace sessionId={sessionId} questionId={questionId} role={role} />
-          <FollowUps
-            sessionId={sessionId}
-            questionId={questionId}
-            role={role}
-            readOnly={query.isError}
-          />
         </>
       )}
     </>

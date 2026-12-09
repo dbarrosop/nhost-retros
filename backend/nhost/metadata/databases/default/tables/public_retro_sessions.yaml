@@ -19,6 +19,13 @@ configuration:
     update: updateRetroSessions
     update_by_pk: updateRetroSession
 array_relationships:
+  - name: improvements
+    using:
+      foreign_key_constraint_on:
+        column: session_id
+        table:
+          name: retro_improvements
+          schema: public
   - name: participants
     using:
       foreign_key_constraint_on:

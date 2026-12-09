@@ -93,4 +93,19 @@ describe("ended-session permission metadata contracts", () => {
     expect(permission("retro_participant_accounts")).toBeUndefined();
     expect(permission("retro_eligible_users")).toBeUndefined();
   });
+
+  it("lets participants read improvements while only facilitators write them", () => {
+    expect(permission("retro_improvements")?.filter).toEqual({
+      _and: [eligible, { session: member }],
+    });
+    for (const operation of ["insert", "update", "delete"])
+      expect(permission("retro_improvements", operation)).toBeUndefined();
+    const facilitator = (operation: string) =>
+      table("retro_improvements")[`${operation}_permissions`]?.find(
+        (entry) => entry.role === "facilitator",
+      )?.permission;
+    expect(facilitator("insert")?.columns).toEqual(["session_id", "text"]);
+    // The retro an item belongs to never changes; moving makes a copy instead.
+    expect(facilitator("update")?.columns).toEqual(["text", "done", "moved_to_session_id"]);
+  });
 });

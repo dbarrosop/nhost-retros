@@ -643,3 +643,12 @@
   in the session sees the count and who voted. Tasks are not voted on. Backend:
   `retro_answer_votes` plus the `retro_answer_voters` name view, and follow-ups
   and their owners readable by members while the session is active.
+
+- **Improvements are a simple to-do list (Rui, 2026-12-09).** Replaces follow-ups
+  (owner, ticket) everywhere in the app. Each improvement is one line of text with a
+  done tick, written, ticked and deleted only by facilitators, read by participants
+  (`retro_improvements`). Ticking stays possible after a retro ends, because the
+  next meeting reviews the last retro. In an active retro, facilitators see the
+  previous retro’s unfinished items and can “Bring over” each one: a copy lands in
+  the new retro and the old one shows “Moved”. Old follow-ups stay stored but are
+  no longer shown. Card numbers were removed from the answer board.

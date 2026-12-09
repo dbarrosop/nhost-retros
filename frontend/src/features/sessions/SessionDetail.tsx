@@ -3,7 +3,6 @@ import { useState } from "react";
 import { IconButton } from "../../components/IconButton";
 import { useDrafts } from "../../lib/drafts";
 import { type AppRole, readFailed } from "../../lib/retro-api";
-import { FollowUpSummary } from "../follow-ups/FollowUpSummary";
 import { Questions } from "../questions/Questions";
 import { useSession } from "./api";
 import { ConfirmAction, TextForm, useChange } from "./controls";
@@ -42,6 +41,7 @@ export function SessionDetail({ id, role }: { id: string; role: AppRole }) {
               questions={session.questions}
               sessionId={id}
               name={session.name}
+              createdAt={session.createdAt}
               ended={session.ended}
               readOnly={query.isError}
               role={role}
@@ -82,7 +82,7 @@ export function SessionDetail({ id, role }: { id: string; role: AppRole }) {
                             label="End session"
                             icon="end"
                             title="End this retrospective?"
-                            description="Ending is permanent. The session name, questions and answer cards will be frozen, including changes from other open tabs. All enrolled participants will be able to read everyone’s cards, authors, themes and follow-ups. You cannot reopen it."
+                            description="Ending is permanent. The session name, questions, answer cards and votes will be frozen, including changes from other open tabs. Participants will also see the themes. You can still tick improvements. You cannot reopen it."
                             disabled={change.isPending}
                             onConfirm={async () => {
                               await change.mutateAsync({
@@ -152,7 +152,6 @@ export function SessionDetail({ id, role }: { id: string; role: AppRole }) {
                     readOnly={query.isError}
                     role={role}
                   />
-                  <FollowUpSummary sessionId={id} role={role} />
                 </div>
                 {role === "facilitator" && (
                   <aside className="session-aside">

@@ -309,8 +309,9 @@ using the ordinary participant route to answer.
 
 User-role session/question reads and all answer reads/writes require live
 session membership in addition to account eligibility. Current participants
-can read every card, its author, its votes and voters, and every follow-up
-(task) and owner in their session while it is active, so the answering view is
+can read every card, its author, its votes and voters, and every improvement
+(the facilitator's to-do list, `retro_improvements`) in their session while it
+is active, so the answering view is
 one shared board. Card writes stay owner-only; votes are one per person per card,
 never on your own card and never after ending (`retro_answer_votes`, guarded by a
 trigger as well as permissions). After ending, they can also read every theme and

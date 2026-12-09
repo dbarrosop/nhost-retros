@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Answers } from "../answers/Answers";
-import { Improvements } from "../follow-ups/Improvements";
+import { Improvements } from "../improvements/Improvements";
 import type { Question } from "../sessions/api";
 
 type View = { x: number; y: number; scale: number };
@@ -17,12 +17,14 @@ const typing = (target: EventTarget | null) =>
 export function ParticipantQuestions({
   sessionId,
   name,
+  createdAt,
   questions,
   ended,
   readOnly,
 }: {
   sessionId: string;
   name: string;
+  createdAt: string;
   questions: Question[];
   ended: boolean;
   readOnly: boolean;
@@ -244,7 +246,7 @@ export function ParticipantQuestions({
                       to="/sessions/$sessionId/questions/$questionId"
                       params={{ sessionId, questionId: question.id }}
                     >
-                      Themes and follow-ups →
+                      Themes →
                     </Link>
                   )}
                 </header>
@@ -258,7 +260,12 @@ export function ParticipantQuestions({
             ))
           )}
           {questions.length > 0 && (
-            <Improvements sessionId={sessionId} questions={questions} readOnly={readOnly} />
+            <Improvements
+              sessionId={sessionId}
+              createdAt={createdAt}
+              ended={ended}
+              readOnly={readOnly}
+            />
           )}
         </div>
       </div>

@@ -2683,3 +2683,69 @@ dialog .dialog-description {
     animation: none;
   }
 }
+
+/* Improvements: a plain to-do list on a post-it. */
+.improvements .todo-list {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0 0 1rem;
+  padding: 1rem 1.1rem;
+  list-style: none;
+  border-radius: 2px 2px 48px 2px / 2px 2px 10px 2px;
+  background: linear-gradient(
+    315deg,
+    color-mix(in srgb, hsl(var(--sticky)) 78%, hsl(var(--sticky-foreground))) 0,
+    hsl(var(--sticky)) 14%
+  );
+  color: hsl(var(--sticky-foreground));
+  box-shadow:
+    0 1px 1px hsl(var(--backdrop) / 0.25),
+    6px 12px 14px -8px hsl(var(--backdrop) / 0.6);
+  user-select: text;
+}
+.todo-item {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.25rem;
+}
+.todo-item input[type="checkbox"] {
+  width: 1.1rem;
+  height: 1.1rem;
+  flex-shrink: 0;
+  accent-color: hsl(var(--primary));
+}
+.todo-item label,
+.todo-item > span:first-child {
+  flex: 1;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.todo-item.done label {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+.todo-tag {
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: hsl(var(--sticky-foreground) / 0.12);
+  font-size: 0.7rem;
+}
+.todo-item .icon-button {
+  color: hsl(var(--sticky-foreground) / 0.7);
+}
+.from-last-retro {
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px dashed hsl(var(--border));
+}
+.from-last-retro .todo-list {
+  background: hsl(var(--muted) / 0.4);
+  color: hsl(var(--foreground));
+  box-shadow: none;
+  border-radius: 8px;
+}
+.from-last-retro .secondary-button {
+  padding: 0.3rem 0.7rem;
+  font-size: 0.8rem;
+}

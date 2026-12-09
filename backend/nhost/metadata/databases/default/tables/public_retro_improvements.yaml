@@ -1,0 +1,114 @@
+table:
+  name: retro_improvements
+  schema: public
+configuration:
+  column_config:
+    created_at:
+      custom_name: createdAt
+    moved_to_session_id:
+      custom_name: movedToSessionId
+    session_id:
+      custom_name: sessionId
+  custom_column_names:
+    created_at: createdAt
+    moved_to_session_id: movedToSessionId
+    session_id: sessionId
+  custom_name: retroImprovements
+  custom_root_fields:
+    delete: deleteRetroImprovements
+    insert: insertRetroImprovements
+    select: retroImprovements
+    update: updateRetroImprovements
+object_relationships:
+  - name: session
+    using:
+      foreign_key_constraint_on: session_id
+insert_permissions:
+  - role: facilitator
+    permission:
+      check:
+        _exists:
+          _table:
+            name: retro_eligible_users
+            schema: public
+          _where:
+            id:
+              _eq: X-Hasura-User-Id
+            is_facilitator:
+              _eq: true
+      columns:
+        - session_id
+        - text
+select_permissions:
+  - role: facilitator
+    permission:
+      columns:
+        - id
+        - session_id
+        - text
+        - done
+        - moved_to_session_id
+        - created_at
+      filter:
+        _exists:
+          _table:
+            name: retro_eligible_users
+            schema: public
+          _where:
+            id:
+              _eq: X-Hasura-User-Id
+            is_facilitator:
+              _eq: true
+  - role: user
+    permission:
+      columns:
+        - id
+        - session_id
+        - text
+        - done
+        - moved_to_session_id
+        - created_at
+      filter:
+        _and:
+          - _exists:
+              _table:
+                name: retro_eligible_users
+                schema: public
+              _where:
+                id:
+                  _eq: X-Hasura-User-Id
+          - session:
+              participants:
+                user_id:
+                  _eq: X-Hasura-User-Id
+update_permissions:
+  - role: facilitator
+    permission:
+      columns:
+        - text
+        - done
+        - moved_to_session_id
+      filter:
+        _exists:
+          _table:
+            name: retro_eligible_users
+            schema: public
+          _where:
+            id:
+              _eq: X-Hasura-User-Id
+            is_facilitator:
+              _eq: true
+      check: null
+delete_permissions:
+  - role: facilitator
+    permission:
+      filter:
+        _exists:
+          _table:
+            name: retro_eligible_users
+            schema: public
+          _where:
+            id:
+              _eq: X-Hasura-User-Id
+            is_facilitator:
+              _eq: true
