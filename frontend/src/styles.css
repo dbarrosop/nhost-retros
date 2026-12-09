@@ -3048,8 +3048,8 @@ dialog .dialog-description {
   border-color: hsl(var(--primary) / 0.5);
   background: hsl(var(--muted) / 0.2);
 }
+/* Picked people keep the quiet border; the check says it. */
 .person-tile[aria-pressed="true"] {
-  border-color: hsl(var(--primary));
   color: hsl(var(--foreground));
 }
 .person-tile[aria-pressed="false"] .participant-avatar {
