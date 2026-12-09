@@ -31,6 +31,14 @@ export function TopicWall({
   const topicOf = new Map(topics.retroAnswerTopics.map((row) => [row.answerId, row.topicId]));
   const waiting = answers.filter((answer) => !topicOf.has(answer.id));
   const inTopic = (id: string) => answers.filter((answer) => topicOf.get(answer.id) === id);
+  // Biggest themes first, "Other" last; ties keep the order they were made in.
+  const ordered = topics.retroTopics
+    .map((topic) => ({ topic, items: inTopic(topic.id) }))
+    .sort(
+      (a, b) =>
+        Number(a.topic.name === "Other") - Number(b.topic.name === "Other") ||
+        b.items.length - a.items.length,
+    );
 
   // A new group opens its name for typing as soon as it shows up.
   async function startNewGroup(answerId: string) {
@@ -90,8 +98,7 @@ export function TopicWall({
             {waiting.map(card)}
           </section>
         )}
-        {topics.retroTopics.map((topic) => {
-          const items = inTopic(topic.id);
+        {ordered.map(({ topic, items }) => {
           return (
             <DropGroup
               key={topic.id}

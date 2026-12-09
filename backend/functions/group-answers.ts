@@ -128,22 +128,36 @@ export function toPlan(
   return [...plan.values()];
 }
 
-/** Local stand-in when no Claude key is set and RETRO_AI_FAKE=1: groups by a shared word. */
-export function fakePlan(answers: Read["retroAnswers"]): Plan {
-  const stop = new Set(["about", "after", "again", "every", "their", "there", "these", "which", "while", "would", "could", "should", "being", "really"]);
+// Demo stand-in when no Claude key is set and RETRO_AI_FAKE=1 (local only). Theme
+// rules give answers proper group titles, the way the AI would, so the flow can be
+// shown before a key exists. First match wins; titles follow the question's tone.
+const demoThemes: { match: RegExp; good: string; bad: string }[] = [
+  { match: /meeting|standup|calendar|focus|async update/i, good: "More focus time", bad: "Too many meetings" },
+  { match: /test|\bci\b|flaky|build time/i, good: "Reliable tests", bad: "Flaky tests and slow CI" },
+  { match: /review|\bprs?\b|pull request/i, good: "Quick code reviews", bad: "Slow code reviews" },
+  { match: /releas|deploy|ship|rollback|behind a flag/i, good: "Smooth releases", bad: "Release problems" },
+  { match: /staging|local (dev|setup)|environment|dependency/i, good: "Stable environments", bad: "Broken environments" },
+  { match: /priorit|scope|requirement|estimat|committed to more/i, good: "Clear priorities", bad: "Changing priorities and scope" },
+  { match: /pair|help|collaborat|together|jumped in/i, good: "Team spirit", bad: "Working together" },
+];
+
+export function demoPlan(question: string, answers: Read["retroAnswers"], topics: Read["retroTopics"]): Plan {
+  const bad = /wrong|didn.?t|worse|problem|blocked|improve/i.test(question);
   const plan = new Map<string, Plan[number]>();
   for (const answer of answers) {
-    const word =
-      answer.text
-        .toLowerCase()
-        .match(/[a-z]{5,}/g)
-        ?.find((w) => !stop.has(w)) ?? "other";
-    const name = word === "other" ? "Other" : word[0].toUpperCase() + word.slice(1);
-    const entry = plan.get(name) ?? { name, topicId: null, answerIds: [] };
+    const theme = demoThemes.find((rule) => rule.match.test(answer.text));
+    const name = theme ? (bad ? theme.bad : theme.good) : "Other";
+    const existing = topics.find((topic) => topic.name.toLowerCase() === name.toLowerCase());
+    const entry = plan.get(name) ?? { name, topicId: existing?.id ?? null, answerIds: [] };
     entry.answerIds.push(answer.id);
     plan.set(name, entry);
   }
-  return [...plan.values()];
+  // Biggest themes first, Other last.
+  return [...plan.values()].sort(
+    (x, y) =>
+      Number(x.name === "Other") - Number(y.name === "Other") ||
+      y.answerIds.length - x.answerIds.length,
+  );
 }
 
 export default async function handler(req: Req, res: Res) {
@@ -168,7 +182,7 @@ export default async function handler(req: Req, res: Res) {
     if (waiting.length > MAX_ANSWERS) return res.status(413).json({ error: "Too many answers" });
 
     const plan = fake
-      ? fakePlan(waiting)
+      ? demoPlan(read.retroQuestion.text, waiting, read.retroTopics)
       : await askClaude(read.retroQuestion.text, read.retroTopics, waiting);
     // New groups carry their answers in one nested insert; the rest join existing
     // groups. Both run in one request, so a failure saves nothing.
