@@ -2257,3 +2257,10 @@ button.view-switch-option[aria-current] {
   font-size: 0.75rem;
   font-weight: 500;
 }
+/* The send arrow sits in the middle of the chat input's height. */
+.card-input.big {
+  align-items: center;
+}
+.card-input.big textarea {
+  align-self: stretch;
+}
