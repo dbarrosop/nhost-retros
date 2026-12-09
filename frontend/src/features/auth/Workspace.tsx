@@ -6,7 +6,6 @@ import { useAuth } from "../../lib/auth";
 import { DraftProvider } from "../../lib/drafts";
 import { isUuid } from "../../lib/ids";
 import type { AppRole } from "../../lib/retro-api";
-import { QuestionBoard } from "../board/QuestionBoard";
 import { NewRetro } from "../sessions/NewRetro";
 import { SessionDetail } from "../sessions/SessionDetail";
 import { Sessions } from "../sessions/Sessions";
@@ -14,13 +13,11 @@ import { Sessions } from "../sessions/Sessions";
 export function Workspace({
   appRole: role = "user",
   sessionId,
-  questionId,
   draft = false,
 }: {
   appRole?: AppRole;
   draft?: boolean;
   sessionId?: string;
-  questionId?: string;
 }) {
   const { ready, session, notice, generation, canQuery } = useAuth();
   const activity = useActivity();
@@ -59,7 +56,7 @@ export function Workspace({
         </p>
       )}
       <DraftProvider
-        key={`${session.user?.id}:${[...(session.user?.roles ?? [])].sort().join(",")}:${role}:${sessionId ?? ""}:${questionId ?? ""}`}
+        key={`${session.user?.id}:${[...(session.user?.roles ?? [])].sort().join(",")}:${role}:${sessionId ?? ""}`}
       >
         {canQuery ? (
           <div key={`${generation}:${role}`}>
@@ -76,24 +73,6 @@ export function Workspace({
                   ← All retrospectives
                 </Link>
               </div>
-            ) : sessionId && questionId && !isUuid(questionId) ? (
-              <>
-                <h1>Question unavailable</h1>
-                <Link
-                  className="quiet-link"
-                  to={role === "facilitator" ? "/facilitate/$sessionId" : "/sessions/$sessionId"}
-                  params={{ sessionId }}
-                >
-                  ← Back to session
-                </Link>
-              </>
-            ) : sessionId && questionId ? (
-              <QuestionBoard
-                key={questionId}
-                sessionId={sessionId}
-                questionId={questionId}
-                role={role}
-              />
             ) : sessionId ? (
               <SessionDetail key={sessionId} id={sessionId} role={role} />
             ) : (

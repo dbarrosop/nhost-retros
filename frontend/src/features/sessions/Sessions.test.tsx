@@ -334,7 +334,6 @@ describe("authorized retrospective workspace", () => {
     ["/workspace", false],
     ["/facilitate", true],
     [`/facilitate/${sessionId}`, true],
-    [`/facilitate/${sessionId}/questions/${questionId}`, true],
   ] as const)(
     "shows the current view and switches with one click from %s",
     async (path, facilitating) => {
@@ -592,34 +591,6 @@ describe("authorized retrospective workspace", () => {
     expect(screen.queryByRole("link", { name: /Themes/ })).toBeNull();
     app.queries.clear();
   });
-  it("rejects participant board deep links while a session is active", async () => {
-    const app = setup(false, `/sessions/${sessionId}/questions/${questionId}`);
-    expect(await screen.findByRole("heading", { name: "Question unavailable" })).toBeVisible();
-    expect(app.requests.some((request) => /QuestionBoard\(|FollowUps\(/.test(request.query))).toBe(
-      false,
-    );
-    expect(app.roles.every((role) => role === "user")).toBe(true);
-    app.queries.clear();
-  });
-  it("loads an ended-session participant board directly", async () => {
-    const app = setup(
-      false,
-      `/sessions/${sessionId}/questions/${questionId}`,
-      true,
-      false,
-      undefined,
-      true,
-      true,
-    );
-    expect(await screen.findByRole("article", { name: "Card 1 by Alice" })).toBeVisible();
-    expect(app.roles.every((role) => role === "user")).toBe(true);
-    expect(
-      screen.queryByRole("button", {
-        name: /Drag card|Rename theme|Delete theme|Edit follow-up|Delete follow-up/,
-      }),
-    ).not.toBeInTheDocument();
-    app.queries.clear();
-  });
   it("shows a moved improvement as inactive with the retro it went to", async () => {
     const app = setup(true, `/sessions/${sessionId}`, false, false, undefined, true);
     const user = userEvent.setup();
@@ -704,8 +675,6 @@ describe("authorized retrospective workspace", () => {
   it.each([
     [false, "/sessions/not-a-uuid", "Session unavailable"],
     [true, "/facilitate/not-a-uuid", "Session unavailable"],
-    [true, `/facilitate/not-a-uuid/questions/${questionId}`, "Session unavailable"],
-    [true, `/facilitate/${sessionId}/questions/not-a-uuid`, "Question unavailable"],
   ] as const)(
     "does not query or poll malformed route %s %s",
     async (facilitator, path, heading) => {
@@ -724,77 +693,54 @@ describe("authorized retrospective workspace", () => {
       app.queries.clear();
     },
   );
-  it.each([true])(
-    "retains only unsaved same-account text across JWT expiry/recovery (board=%s)",
-    async (board) => {
-      const app = setup(
-        board,
-        board ? `/facilitate/${sessionId}/questions/${questionId}` : `/sessions/${sessionId}`,
-        !board,
-      );
-      const user = userEvent.setup();
-      const label = board ? "Theme name" : "New card for question 1";
-      if (board) await user.click(await screen.findByRole("button", { name: "New theme" }));
-      await screen.findByLabelText(label, { exact: true });
-      await waitFor(() => expect(screen.getByLabelText(label, { exact: true })).toBeEnabled());
-      await user.type(screen.getByLabelText(label, { exact: true }), "Keep this unsaved thought");
-      if (board) {
-        await user.click(screen.getByRole("button", { name: "Rename theme Keep" }));
-        await user.clear(screen.getByLabelText("Rename theme Keep", { exact: true }));
-        await user.type(
-          screen.getByLabelText("Rename theme Keep", { exact: true }),
-          "Retain my rename",
-        );
-      } else {
-        await user.click(screen.getByRole("button", { name: "Edit card 1 for question 1" }));
-        await user.clear(screen.getByLabelText("Edit card 1 for question 1", { exact: true }));
-        await user.type(
-          screen.getByLabelText("Edit card 1 for question 1", { exact: true }),
-          "Retain my edited answer",
-        );
-      }
-      const refresh = vi
-        .mocked(app.client.auth.refreshToken)
-        .mockRejectedValue(new TypeError("Offline"));
-      const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 1_000_000);
-      await act(async () => {
-        await app.store.refresh();
-      });
-      expect(screen.getByText(/Workspace data is paused/)).toBeVisible();
-      expect(screen.getByRole("status", { name: "Workspace connection" })).toHaveTextContent(
-        "Live updates are paused",
-      );
-      expect(app.queries.getQueryCache().getAll()).toHaveLength(0);
-      expect(screen.queryByLabelText(label, { exact: true })).not.toBeInTheDocument();
-      now.mockRestore();
-      refresh.mockResolvedValue({ body: app.session, status: 200, headers: new Headers() });
-      await act(async () => {
-        await app.store.refresh();
-      });
-      expect(await screen.findByLabelText(label, { exact: true })).toHaveValue(
-        "Keep this unsaved thought",
-      );
-      // Back online, the quiet state shows no connection line at all.
-      expect(screen.queryByRole("status", { name: "Workspace connection" })).toBeNull();
-      if (board)
-        expect(screen.getByLabelText("Rename theme Keep", { exact: true })).toHaveValue(
-          "Retain my rename",
-        );
-      else
-        expect(
-          await screen.findByLabelText("Edit card 1 for question 1", { exact: true }),
-        ).toHaveValue("Retain my edited answer");
-      app.queries.clear();
-    },
-  );
-  it("clears private role caches on route switches and discards drafts on account/role changes", async () => {
-    const app = setup(true, `/facilitate/${sessionId}/questions/${questionId}`);
+  it("retains only unsaved same-account text across JWT expiry/recovery", async () => {
+    const app = setup(true, `/facilitate/${sessionId}`);
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "New theme" }));
-    await user.type(await screen.findByLabelText("Theme name"), "Private facilitator draft");
+    const label = "Add a question";
+    await waitFor(() => expect(screen.getByLabelText(label, { exact: true })).toBeEnabled());
+    await user.type(screen.getByLabelText(label, { exact: true }), "Keep this unsaved thought");
+    await user.click(screen.getByRole("button", { name: "Edit question 1" }));
+    await user.clear(screen.getByLabelText("Edit question 1", { exact: true }));
+    await user.type(screen.getByLabelText("Edit question 1", { exact: true }), "Retain my edit");
+    const refresh = vi
+      .mocked(app.client.auth.refreshToken)
+      .mockRejectedValue(new TypeError("Offline"));
+    const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 1_000_000);
     await act(async () => {
-      await app.router.navigate({ to: "/workspace" });
+      await app.store.refresh();
     });
+    expect(screen.getByText(/Workspace data is paused/)).toBeVisible();
+    expect(screen.getByRole("status", { name: "Workspace connection" })).toHaveTextContent(
+      "Live updates are paused",
+    );
+    expect(app.queries.getQueryCache().getAll()).toHaveLength(0);
+    expect(screen.queryByLabelText(label, { exact: true })).not.toBeInTheDocument();
+    now.mockRestore();
+    refresh.mockResolvedValue({ body: app.session, status: 200, headers: new Headers() });
+    await act(async () => {
+      await app.store.refresh();
+    });
+    expect(await screen.findByLabelText(label, { exact: true })).toHaveValue(
+      "Keep this unsaved thought",
+    );
+    // Back online, the quiet state shows no connection line at all.
+    expect(screen.queryByRole("status", { name: "Workspace connection" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Edit question 1" }));
+    expect(screen.getByLabelText("Edit question 1", { exact: true })).toHaveValue("Retain my edit");
+    app.queries.clear();
+  });
+  it("clears private role caches on route switches and discards drafts on account/role changes", async () => {
+    const app = setup(true, `/facilitate/${sessionId}`);
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("Add a question"), "Private facilitator draft");
+    // The unsaved question asks first; leaving drops it.
+    void app.router.navigate({ to: "/workspace" });
+    await user.click(
+      within(await screen.findByRole("dialog", { name: "Leave without saving?" })).getByRole(
+        "button",
+        { name: "Leave" },
+      ),
+    );
     await screen.findByRole("heading", { name: "Retrospectives" });
     expect(
       app.queries
@@ -804,13 +750,12 @@ describe("authorized retrospective workspace", () => {
     ).toBe(true);
     await act(async () => {
       await app.router.navigate({
-        to: "/facilitate/$sessionId/questions/$questionId",
-        params: { sessionId, questionId },
+        to: "/facilitate/$sessionId",
+        params: { sessionId },
       });
     });
-    await user.click(await screen.findByRole("button", { name: "New theme" }));
-    expect(await screen.findByLabelText("Theme name")).toHaveValue("");
-    await user.type(screen.getByLabelText("Theme name"), "Never for the next account");
+    expect(await screen.findByLabelText("Add a question")).toHaveValue("");
+    await user.type(screen.getByLabelText("Add a question"), "Never for the next account");
     const other = structuredClone(app.session);
     if (other.user) {
       other.user.id = "second";
@@ -819,8 +764,7 @@ describe("authorized retrospective workspace", () => {
     await act(async () => {
       app.client.sessionStorage.set(other);
     });
-    await user.click(await screen.findByRole("button", { name: "New theme" }));
-    expect(await screen.findByLabelText("Theme name")).toHaveValue("");
+    expect(await screen.findByLabelText("Add a question")).toHaveValue("");
     expect(
       app.queries
         .getQueryCache()
@@ -832,7 +776,7 @@ describe("authorized retrospective workspace", () => {
       app.client.sessionStorage.set(other);
     });
     await screen.findByRole("heading", { name: "Retrospectives" });
-    expect(screen.queryByLabelText("Theme name")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Add a question")).not.toBeInTheDocument();
     expect(
       app.queries
         .getQueryCache()
@@ -852,50 +796,6 @@ describe("authorized retrospective workspace", () => {
       }),
     ).not.toBeInTheDocument();
     expect(app.roles.every((role) => role === "user")).toBe(true);
-    app.queries.clear();
-  });
-  it("redirects participant board deep links before issuing any board request", async () => {
-    const app = setup(false, `/facilitate/${sessionId}/questions/${questionId}`);
-    await screen.findByRole("heading", { name: "Retrospectives", level: 1 });
-    expect(app.requests.some((request) => request.query.includes("query QuestionBoard"))).toBe(
-      false,
-    );
-    expect(app.roles.every((role) => role === "user")).toBe(true);
-    app.queries.clear();
-  });
-  it("keeps the mounted board, focused control and topic drafts through session refetch failure and recovery", async () => {
-    const app = setup(true, `/facilitate/${sessionId}/questions/${questionId}`);
-    const user = userEvent.setup();
-    const board = await screen.findByRole("region", { name: "Reflection board" });
-    await user.click(screen.getByRole("button", { name: "New theme" }));
-    await user.type(screen.getByLabelText("Theme name"), "My new theme draft");
-    await user.click(screen.getByRole("button", { name: "Rename theme Keep" }));
-    const rename = screen.getByLabelText("Rename theme Keep", { exact: true });
-    await user.clear(rename);
-    await user.type(rename, "My rename draft");
-    expect(rename).toHaveFocus();
-
-    app.setSessionReadError(true);
-    await act(async () => {
-      await app.queries.invalidateQueries();
-    });
-    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn’t load this workspace");
-    expect(screen.getByRole("region", { name: "Reflection board" })).toBe(board);
-    expect(screen.getByLabelText("Theme name")).toHaveValue("My new theme draft");
-    expect(rename).toHaveValue("My rename draft");
-    expect(rename).toHaveFocus();
-    expect(screen.queryByText("private engine details")).not.toBeInTheDocument();
-
-    app.setSessionReadError(false);
-    await act(async () => {
-      await app.queries.invalidateQueries();
-    });
-    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
-    expect(screen.getByRole("region", { name: "Reflection board" })).toBe(board);
-    expect(screen.getByLabelText("Theme name")).toHaveValue("My new theme draft");
-    expect(rename).toHaveValue("My rename draft");
-    expect(rename).toHaveFocus();
-    expect(app.roles.every((role) => role === "facilitator")).toBe(true);
     app.queries.clear();
   });
   it("places named icon actions beside titles and keeps editing and confirmation focus predictable", async () => {

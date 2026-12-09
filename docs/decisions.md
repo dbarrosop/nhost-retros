@@ -692,3 +692,9 @@ The sticky-note canvas is gone; every retro opens on the wall. Its header is a
 quiet "← Retrospectives" link, the retro's name with an Active/Ended dot, and
 "Edit retro" on the right for facilitators. You can like other people's cards,
 not your own.
+
+## Themes page removed (Rui, 2026-12-09)
+
+The per-question reflection board (grouping cards into themes, follow-ups,
+live cursors) is deleted from the app along with its routes. The database
+tables for themes and follow-ups and the live room worker are untouched.
