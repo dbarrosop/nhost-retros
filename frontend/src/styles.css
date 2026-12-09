@@ -1292,12 +1292,25 @@ button.primary-link {
   outline: 2px solid hsl(var(--primary));
   outline-offset: 2px;
 }
+/* Shown on hover or keyboard focus, so cards stay calm at rest. */
 .session-edit {
   position: relative;
   z-index: 1;
-  min-height: 32px;
-  padding: 0.3rem 0.75rem;
-  font-size: 0.8rem;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  margin-left: -1rem;
+  opacity: 0;
+  transition: opacity 120ms;
+}
+.session-link:hover .session-edit,
+.session-link:focus-within .session-edit {
+  opacity: 1;
+}
+@media (hover: none) {
+  .session-edit {
+    opacity: 1;
+  }
 }
 .session-card-title {
   flex: 1 1 16rem;

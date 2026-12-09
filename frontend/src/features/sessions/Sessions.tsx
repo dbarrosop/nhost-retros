@@ -1,5 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { ActionIcon } from "../../components/IconButton";
 import { ParticipantAvatar } from "../../components/ParticipantAvatar";
 import { type AppRole, changeFailed, readFailed, useRetroApi } from "../../lib/retro-api";
 import { addQuestion } from "../questions/api";
@@ -202,12 +203,13 @@ function SessionCard({
       </dl>
       {facilitating && (
         <Link
-          className="secondary-button session-edit"
+          className="icon-button session-edit"
           to="/facilitate/$sessionId"
           params={{ sessionId: session.id }}
           aria-label={`Edit ${session.name}`}
+          title="Edit"
         >
-          Edit
+          <ActionIcon name="edit" />
         </Link>
       )}
     </div>
