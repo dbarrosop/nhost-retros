@@ -13,7 +13,7 @@ import {
   setDone,
 } from "../improvements/api";
 import { FromLastRetro, MovedTo, MoveTo } from "../improvements/Improvements";
-import { useChange } from "../sessions/controls";
+import { ConfirmAction, useChange } from "../sessions/controls";
 import { CardInput } from "./CardInput";
 
 type Group = { id: string; name: string; email?: string; items: Improvement[] };
@@ -211,19 +211,19 @@ function ImprovementCard({
               <IconButton label="Edit improvement" icon="edit" onClick={() => setEditing(true)} />
             )}
             {canChange && (
-              <IconButton
+              <ConfirmAction
                 label={`Delete improvement: ${item.text}`}
                 icon="delete"
                 danger
+                title="Delete this improvement?"
+                description="It's removed for everyone. This can't be undone."
                 disabled={change.isPending}
-                onClick={() =>
-                  void change
-                    .mutateAsync({
-                      query: deleteImprovement,
-                      variables: { id: item.id },
-                      field: "deleteRetroImprovements",
-                    })
-                    .catch(() => {})
+                onConfirm={() =>
+                  change.mutateAsync({
+                    query: deleteImprovement,
+                    variables: { id: item.id },
+                    field: "deleteRetroImprovements",
+                  })
                 }
               />
             )}

@@ -1078,6 +1078,19 @@ describe("wall board", () => {
     await user.type(edit, "Edited card{Enter}");
     await waitFor(() => expect(within(card).getByText("Edited card")).toBeVisible());
     await user.click(within(card).getByRole("button", { name: "Delete card" }));
+    // Deleting asks first; Cancel keeps the card.
+    const ask = await screen.findByRole("dialog", { name: "Delete this card?" });
+    await user.click(within(ask).getByRole("button", { name: "Cancel" }));
+    expect(app.requests.filter((r) => r.query.includes("mutation DeleteAnswer"))).toHaveLength(0);
+    await user.click(within(card).getByRole("button", { name: "Delete card" }));
+    await user.click(
+      within(await screen.findByRole("dialog", { name: "Delete this card?" })).getByRole("button", {
+        name: "Delete card",
+      }),
+    );
+    await waitFor(() =>
+      expect(app.requests.some((r) => r.query.includes("mutation DeleteAnswer"))).toBe(true),
+    );
     const mutations = app.requests.filter((r) => r.query.includes("mutation"));
     expect(mutations.map((r) => r.variables)).toEqual([
       { id: "answer", text: "Edited card" },

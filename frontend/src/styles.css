@@ -3285,3 +3285,21 @@ dialog .dialog-description {
   align-items: center;
   gap: 0.4rem;
 }
+
+/* Editing a card: full-width field, Cancel and Save underneath. */
+.card-input:not(.big) {
+  flex-direction: column;
+  align-items: stretch;
+}
+.card-input:not(.big) textarea {
+  width: 100%;
+  min-height: 72px;
+}
+.card-input-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+.card-input-actions button {
+  min-height: 32px;
+}

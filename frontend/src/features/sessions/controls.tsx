@@ -172,9 +172,12 @@ export function ConfirmAction({
   afterConfirm,
   disabled = false,
   failureMessage = changeFailed,
+  danger = false,
 }: {
   label: string;
   icon?: ActionIconName;
+  /** The confirm button in the destructive color. */
+  danger?: boolean;
   title: string;
   description: string;
   onConfirm: () => Promise<unknown>;
@@ -213,6 +216,7 @@ export function ConfirmAction({
           label={label}
           disabled={disabled}
           failureMessage={failureMessage}
+          danger={danger}
           onConfirm={onConfirm}
           onClose={(confirmed) => {
             setOpen(false);

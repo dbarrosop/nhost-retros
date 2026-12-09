@@ -73,15 +73,29 @@ export function CardInput({
           if (event.key === "Escape") onCancel?.();
         }}
       />
-      <button
-        type="submit"
-        className={big ? "card-input-send" : "secondary-button"}
-        aria-label={submit}
-        title={big ? submit : undefined}
-        disabled={sending || !text.trim()}
-      >
-        {big ? <SendIcon /> : submit}
-      </button>
+      {big ? (
+        <button
+          type="submit"
+          className="card-input-send"
+          aria-label={submit}
+          title={submit}
+          disabled={sending || !text.trim()}
+        >
+          <SendIcon />
+        </button>
+      ) : (
+        // Editing in a card: the field takes the full width, buttons below it.
+        <div className="card-input-actions">
+          {onCancel && (
+            <button type="button" className="secondary-button" onClick={onCancel}>
+              Cancel
+            </button>
+          )}
+          <button type="submit" className="primary-link" disabled={sending || !text.trim()}>
+            {sending ? "Saving…" : submit}
+          </button>
+        </div>
+      )}
       {failed && (
         <p role="alert" className="form-error">
           Couldn’t save. Try again.

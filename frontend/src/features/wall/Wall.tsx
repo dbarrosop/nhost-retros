@@ -15,7 +15,7 @@ import {
   type SharedAnswer,
 } from "../answers/api";
 import type { Question } from "../sessions/api";
-import { useChange } from "../sessions/controls";
+import { ConfirmAction, useChange } from "../sessions/controls";
 import { CardInput } from "./CardInput";
 import { ImprovementsWall } from "./ImprovementsWall";
 import { Votes } from "./Votes";
@@ -278,7 +278,6 @@ function WallCard({
 }) {
   const change = useChange("user");
   const [editing, setEditing] = useState(false);
-  const [failed, setFailed] = useState(false);
   return (
     <article className="wall-card" aria-label={mine ? "Your card" : undefined}>
       {editing ? (
@@ -307,29 +306,23 @@ function WallCard({
           {mine && !locked && (
             <span className="wall-card-actions">
               <IconButton label="Edit card" icon="edit" onClick={() => setEditing(true)} />
-              <IconButton
+              <ConfirmAction
                 label="Delete card"
                 icon="delete"
                 danger
-                disabled={change.isPending}
-                onClick={() =>
-                  void change
-                    .mutateAsync({
-                      query: deleteAnswer,
-                      variables: { id: answer.id },
-                      field: "deleteRetroAnswers",
-                    })
-                    .catch(() => setFailed(true))
+                title="Delete this card?"
+                description="It's removed from the board for everyone, with its likes. This can't be undone."
+                onConfirm={() =>
+                  change.mutateAsync({
+                    query: deleteAnswer,
+                    variables: { id: answer.id },
+                    field: "deleteRetroAnswers",
+                  })
                 }
               />
             </span>
           )}
         </div>
-      )}
-      {failed && (
-        <p role="alert" className="form-error">
-          Couldn’t delete. Try again.
-        </p>
       )}
     </article>
   );
