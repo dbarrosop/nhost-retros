@@ -4,7 +4,6 @@ import { ActionIcon, IconButton } from "../../components/IconButton";
 import { ParticipantAvatar } from "../../components/ParticipantAvatar";
 import { useAuth } from "../../lib/auth";
 import { readFailed, useRetroQuery } from "../../lib/retro-api";
-import { homePath } from "../../lib/view";
 
 import {
   type AnswersResult,
@@ -62,18 +61,13 @@ export function Wall({
     <div className="wall" style={{ top }}>
       <header className="wall-top">
         <div className="wall-title">
-          <div className="wall-heading">
-            <Link className="wall-crumb" to={homePath(facilitator)}>
-              Retrospectives
-            </Link>
-            <div className="wall-name">
-              <h1 id="session-title" tabIndex={-1}>
-                {name}
-              </h1>
-              <span className={`session-state ${ended ? "ended" : ""}`}>
-                {ended ? "Ended" : "Active"}
-              </span>
-            </div>
+          <div className="wall-name">
+            <h1 id="session-title" tabIndex={-1}>
+              {name}
+            </h1>
+            <span className={`session-state ${ended ? "ended" : ""}`}>
+              {ended ? "Ended" : "Active"}
+            </span>
           </div>
           {facilitator && (
             <Link

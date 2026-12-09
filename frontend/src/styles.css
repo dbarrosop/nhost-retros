@@ -3303,3 +3303,29 @@ dialog .dialog-description {
 .card-input-actions button {
   min-height: 32px;
 }
+
+/* Board header (Rui, 2026-12-09): the line under the app header runs the full
+ * width, and the retro's name sits in a full-width stripe with Edit on the right. */
+body:has(.wall) .site-header {
+  border-bottom-color: transparent;
+}
+.wall {
+  border-top: 1px solid hsl(var(--border));
+}
+.wall-top {
+  padding: 0;
+}
+.wall-title {
+  align-items: center;
+  min-height: 56px;
+  padding: 0.6rem 1.5rem;
+  border-bottom: 1px solid hsl(var(--border));
+  background: hsl(var(--muted) / 0.35);
+}
+.wall-name h1 {
+  font-size: 1.15rem;
+}
+.wall-tabs {
+  margin-top: 0.25rem;
+  padding: 0 1.5rem;
+}
