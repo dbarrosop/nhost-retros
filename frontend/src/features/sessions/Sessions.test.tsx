@@ -183,59 +183,69 @@ function setup(
       return failedRead || (failedSessionRead && body.query.includes("query Session("))
         ? Response.json({ errors: [{ message: "private engine details" }] })
         : Response.json({
-            data: body.query.includes("QuestionAnswers")
+            data: body.query.includes("query ParticipantAccounts")
               ? {
-                  retroAnswers: answers.get(body.variables.questionId) ?? [],
+                  retroParticipantAccounts: [
+                    { id: "bob", displayName: "Bob", email: "bob@example.com" },
+                  ],
                 }
-              : body.query.includes("query QuestionBoard(")
+              : body.query.includes("QuestionAnswers")
                 ? {
-                    retroQuestions: [
-                      {
-                        id: questionId,
-                        topics: [{ id: "keep", name: "Keep" }],
-                        answers: (answers.get(questionId) ?? []).map((answer) => ({
-                          ...answer,
-                          author: { id: "alice", displayName: "Alice", email: "alice@example.com" },
-                          assignment: { topicId: "keep" },
-                        })),
-                      },
-                    ],
+                    retroAnswers: answers.get(body.variables.questionId) ?? [],
                   }
-                : /query (QuestionFollowUps|ParticipantFollowUps)\(/.test(body.query)
+                : body.query.includes("query QuestionBoard(")
                   ? {
                       retroQuestions: [
                         {
                           id: questionId,
-                          followUps: record.questions[0]?.followUps ?? [],
-                          session: { participants: [] },
+                          topics: [{ id: "keep", name: "Keep" }],
+                          answers: (answers.get(questionId) ?? []).map((answer) => ({
+                            ...answer,
+                            author: {
+                              id: "alice",
+                              displayName: "Alice",
+                              email: "alice@example.com",
+                            },
+                            assignment: { topicId: "keep" },
+                          })),
                         },
                       ],
                     }
-                  : {
-                      retroSessions: [
-                        record,
-                        ...(withEndedSession && body.query.includes("query Sessions")
-                          ? [
-                              {
-                                id: "33333333-3333-4333-8333-333333333333",
-                                name: "September retrospective",
-                                ended: true,
-                                createdAt: "2026-09-01T00:00:00Z",
-                              },
-                            ]
-                          : []),
-                        ...(withFollowUp && body.query.includes("query Sessions")
-                          ? [
-                              {
-                                id: "44444444-4444-4444-8444-444444444444",
-                                name: "November retrospective",
-                                ended: false,
-                                createdAt: "2026-11-01T00:00:00Z",
-                              },
-                            ]
-                          : []),
-                      ],
-                    },
+                  : /query (QuestionFollowUps|ParticipantFollowUps)\(/.test(body.query)
+                    ? {
+                        retroQuestions: [
+                          {
+                            id: questionId,
+                            followUps: record.questions[0]?.followUps ?? [],
+                            session: { participants: [] },
+                          },
+                        ],
+                      }
+                    : {
+                        retroSessions: [
+                          record,
+                          ...(withEndedSession && body.query.includes("query Sessions")
+                            ? [
+                                {
+                                  id: "33333333-3333-4333-8333-333333333333",
+                                  name: "September retrospective",
+                                  ended: true,
+                                  createdAt: "2026-09-01T00:00:00Z",
+                                },
+                              ]
+                            : []),
+                          ...(withFollowUp && body.query.includes("query Sessions")
+                            ? [
+                                {
+                                  id: "44444444-4444-4444-8444-444444444444",
+                                  name: "November retrospective",
+                                  ended: false,
+                                  createdAt: "2026-11-01T00:00:00Z",
+                                },
+                              ]
+                            : []),
+                        ],
+                      },
           });
     }),
   );
@@ -434,35 +444,45 @@ describe("authorized retrospective workspace", () => {
     app.queries.clear();
   });
 
-  it("creates a month-named retrospective in one click and opens its setup", async () => {
+  it("opens New retrospective as an unsaved draft; leaving creates nothing", async () => {
     const app = setup(true, "/facilitate");
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "New retrospective" }));
-    await waitFor(() => expect(app.router.state.location.pathname).toBe("/facilitate/new-session"));
+    await user.click(await screen.findByRole("link", { name: "New retrospective" }));
+    await waitFor(() => expect(app.router.state.location.pathname).toBe("/facilitate/new"));
     expect(
-      app.requests.find((request) => request.query.includes("mutation CreateSession"))?.variables,
-    ).toEqual({ name: monthlyName(["October retrospective"]) });
-    expect(
-      app.requests
-        .filter((request) => request.query.includes("mutation AddQuestion"))
-        .map((request) => request.variables),
-    ).toEqual([
-      { sessionId: "new-session", text: "What went well?" },
-      { sessionId: "new-session", text: "What went wrong?" },
-    ]);
-    expect(app.roles.every((role) => role === "facilitator")).toBe(true);
+      await screen.findByRole("heading", {
+        name: monthlyName(["October retrospective"]),
+        level: 1,
+      }),
+    ).toBeVisible();
+    expect(screen.getByText("Not saved yet")).toBeVisible();
+    await user.click(screen.getByRole("link", { name: "← All retrospectives" }));
+    await waitFor(() => expect(app.router.state.location.pathname).toBe("/facilitate"));
+    expect(app.requests.some((r) => r.query.includes("mutation"))).toBe(false);
     app.queries.clear();
   });
 
-  it("stays on the list with an error when creating fails", async () => {
-    const app = setup(true, "/facilitate");
+  it("saves the draft's name, questions and people in one go, then opens the board", async () => {
+    const app = setup(true, "/facilitate/new");
     const user = userEvent.setup();
-    const trigger = await screen.findByRole("button", { name: "New retrospective" });
-    app.zeroRows();
-    await user.click(trigger);
-    expect(await screen.findByRole("alert")).toHaveTextContent("This change wasn’t saved");
-    expect(app.router.state.location.pathname).toBe("/facilitate");
-    expect(trigger).toBeEnabled();
+    await screen.findByRole("heading", { level: 1 });
+    await user.click(screen.getByRole("button", { name: "Edit question 1" }));
+    const field = screen.getByLabelText("Edit question 1", { exact: true });
+    await user.clear(field);
+    await user.type(field, "What made us proud?{Enter}");
+    await user.click(screen.getByRole("button", { name: "Delete question 2" }));
+    await user.type(screen.getByLabelText("Add a question", { exact: true }), "What next?{Enter}");
+    await user.click(await screen.findByRole("button", { name: "Add all" }));
+    expect(app.requests.some((r) => r.query.includes("mutation"))).toBe(false);
+    await user.click(screen.getByRole("button", { name: "Save and open board" }));
+    await waitFor(() => expect(app.router.state.location.pathname).toBe("/sessions/new-session"));
+    const mutations = app.requests.filter((r) => r.query.includes("mutation"));
+    expect(mutations.map((r) => r.variables)).toEqual([
+      { name: monthlyName(["October retrospective"]) },
+      { sessionId: "new-session", text: "What made us proud?" },
+      { sessionId: "new-session", text: "What next?" },
+      { objects: [{ sessionId: "new-session", userId: "bob" }] },
+    ]);
     app.queries.clear();
   });
 

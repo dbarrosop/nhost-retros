@@ -153,9 +153,15 @@ const sessionRoute = createRoute({
 const facilitatorSessionRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/facilitate/$sessionId",
-  component: () => (
-    <Workspace appRole="facilitator" sessionId={facilitatorSessionRoute.useParams().sessionId} />
-  ),
+  component: () => {
+    const { sessionId } = facilitatorSessionRoute.useParams();
+    // "new" is an unsaved draft, created only when its Save is pressed.
+    return sessionId === "new" ? (
+      <Workspace appRole="facilitator" draft />
+    ) : (
+      <Workspace appRole="facilitator" sessionId={sessionId} />
+    );
+  },
 });
 const boardRoute = createRoute({
   getParentRoute: () => rootRoute,

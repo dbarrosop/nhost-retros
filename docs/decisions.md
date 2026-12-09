@@ -655,9 +655,11 @@
   retro (a menu, since each retro is its own page). Old follow-ups stay stored but are
   no longer shown. Card numbers were removed from the answer board.
 
-- New retrospective is one click: it is named after the month ("December
-  retrospective", then "December retrospective 2"), gets the template questions,
-  and opens its setup page. Setup is questions and participants only, with Save
+- New retrospective opens an unsaved draft (/facilitate/new) named after the
+  month ("December retrospective", then "December retrospective 2"), with the
+  template questions. Nothing is created until Save, which creates the retro,
+  its questions and participants together (and deletes the retro again if a
+  later step fails), then opens the board. Leaving the draft creates nothing. Setup is questions and participants only, with Save
   (and Open board in the header) leading to the board. Retro cards open the
   board for everyone; facilitators get "Edit questions" on the board. The per
   question regrouping boards are no longer linked.

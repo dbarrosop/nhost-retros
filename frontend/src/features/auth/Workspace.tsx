@@ -7,6 +7,7 @@ import { DraftProvider } from "../../lib/drafts";
 import { isUuid } from "../../lib/ids";
 import type { AppRole } from "../../lib/retro-api";
 import { QuestionBoard } from "../board/QuestionBoard";
+import { NewRetro } from "../sessions/NewRetro";
 import { SessionDetail } from "../sessions/SessionDetail";
 import { Sessions } from "../sessions/Sessions";
 
@@ -14,8 +15,10 @@ export function Workspace({
   appRole: role = "user",
   sessionId,
   questionId,
+  draft = false,
 }: {
   appRole?: AppRole;
+  draft?: boolean;
   sessionId?: string;
   questionId?: string;
 }) {
@@ -60,7 +63,9 @@ export function Workspace({
       >
         {canQuery ? (
           <div key={`${generation}:${role}`}>
-            {sessionId && !isUuid(sessionId) ? (
+            {draft ? (
+              <NewRetro />
+            ) : sessionId && !isUuid(sessionId) ? (
               <div className="empty-state">
                 <h1>Session unavailable</h1>
                 <p>It may have been deleted, or your access has changed.</p>

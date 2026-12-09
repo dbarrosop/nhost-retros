@@ -1,12 +1,8 @@
-import { Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { ActionIcon } from "../../components/IconButton";
 import { ParticipantAvatar } from "../../components/ParticipantAvatar";
-import { type AppRole, changeFailed, readFailed, useRetroApi } from "../../lib/retro-api";
-import { addQuestion } from "../questions/api";
+import { type AppRole, readFailed } from "../../lib/retro-api";
 import { type SessionOverview, useSessionsOverview } from "./api";
-import { useChange } from "./controls";
-import { createSession, templateQuestions } from "./facilitator-api";
 
 /** "December retrospective", then "December retrospective 2" for a second one that month. */
 export const monthlyName = (taken: string[], now = new Date()) => {
@@ -19,53 +15,19 @@ export const monthlyName = (taken: string[], now = new Date()) => {
 
 export function Sessions({ role }: { role: AppRole }) {
   const sessions = useSessionsOverview(role);
-  const change = useChange(role);
-  const api = useRetroApi(role);
-  const navigate = useNavigate();
-  const [creating, setCreating] = useState(false);
-  const [failed, setFailed] = useState(false);
   const active = sessions.data?.retroSessions.filter((session) => !session.ended) ?? [];
   const ended = sessions.data?.retroSessions.filter((session) => session.ended) ?? [];
-  // One click: name it after the month, add the template questions, open its setup.
-  const create = async () => {
-    setCreating(true);
-    setFailed(false);
-    try {
-      const name = monthlyName(sessions.data?.retroSessions.map((session) => session.name) ?? []);
-      const created = await api.request<{
-        insertRetroSessions: { affected_rows: number; returning: { id: string }[] };
-      }>(createSession, { name });
-      const sessionId = created.insertRetroSessions.returning[0]?.id;
-      if (!sessionId) throw new Error(changeFailed);
-      // One at a time, so they keep the template's order.
-      for (const text of templateQuestions)
-        await change.mutateAsync({
-          query: addQuestion,
-          variables: { sessionId, text },
-          field: "insertRetroQuestions",
-        });
-      await navigate({ to: "/facilitate/$sessionId", params: { sessionId } });
-    } catch {
-      setFailed(true);
-      setCreating(false);
-    }
-  };
   return (
     <>
       <div className="workspace-heading">
         <h1>Retrospectives</h1>
         {role === "facilitator" && (
-          <button
-            className="primary-link"
-            type="button"
-            disabled={creating || !sessions.data}
-            onClick={() => void create()}
-          >
-            <span aria-hidden="true">+</span> {creating ? "Creating…" : "New retrospective"}
-          </button>
+          // Opens an unsaved draft; nothing exists until its Save.
+          <Link className="primary-link" to="/facilitate/$sessionId" params={{ sessionId: "new" }}>
+            <span aria-hidden="true">+</span> New retrospective
+          </Link>
         )}
       </div>
-      {failed && <p role="alert">{changeFailed}</p>}
       {sessions.isPending && <p role="status">Loading retrospectives…</p>}
       {sessions.isError ? (
         <p role="alert">{readFailed}</p>
