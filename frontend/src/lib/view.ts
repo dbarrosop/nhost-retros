@@ -19,3 +19,7 @@ export const rememberView = (view: View) => {
 /** The list page for the remembered view. */
 export const homePath = (facilitator: boolean) =>
   facilitator && rememberedView() === "facilitator" ? "/facilitate" : "/workspace";
+/** Facilitator controls show only for a facilitator in the Facilitator view;
+ * in the Participant view they see the board as everyone else does. */
+export const facilitatingNow = (roles: readonly string[] | undefined) =>
+  !!roles?.includes("facilitator") && rememberedView() === "facilitator";

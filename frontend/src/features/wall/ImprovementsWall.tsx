@@ -3,6 +3,7 @@ import { IconButton } from "../../components/IconButton";
 import { ParticipantAvatar } from "../../components/ParticipantAvatar";
 import { useAuth } from "../../lib/auth";
 import { readFailed, useRetroQuery } from "../../lib/retro-api";
+import { facilitatingNow } from "../../lib/view";
 import {
   addImprovement,
   deleteImprovement,
@@ -33,7 +34,7 @@ export function ImprovementsWall({
   readOnly: boolean;
 }) {
   const me = useAuth().session?.user;
-  const facilitator = !!me?.roles.includes("facilitator");
+  const facilitator = facilitatingNow(me?.roles);
   const query = useRetroQuery<ImprovementsResult>(
     "user",
     ["improvements", sessionId],

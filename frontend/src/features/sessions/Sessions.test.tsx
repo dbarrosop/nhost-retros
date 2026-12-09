@@ -654,7 +654,16 @@ describe("authorized retrospective workspace", () => {
     app.queries.clear();
   });
   it("moves an unfinished improvement to another open retro", async () => {
-    const app = setup(true, `/sessions/${sessionId}`, false, false, undefined, true);
+    const app = setup(
+      true,
+      `/sessions/${sessionId}`,
+      false,
+      false,
+      undefined,
+      true,
+      false,
+      "facilitator",
+    );
     const user = userEvent.setup();
     await user.click(await screen.findByRole("tab", { name: "What can we do to improve?" }));
     const improvements = await screen.findByRole("region", { name: "Facilitator’s improvements" });
@@ -674,7 +683,16 @@ describe("authorized retrospective workspace", () => {
     app.queries.clear();
   });
   it("lets facilitators add, tick and bring over improvements on the board", async () => {
-    const app = setup(true, `/sessions/${sessionId}`, false, false, undefined, true);
+    const app = setup(
+      true,
+      `/sessions/${sessionId}`,
+      false,
+      false,
+      undefined,
+      true,
+      false,
+      "facilitator",
+    );
     const user = userEvent.setup();
     await user.click(await screen.findByRole("tab", { name: "What can we do to improve?" }));
     const improvements = await screen.findByRole("region", { name: "Facilitator’s improvements" });
@@ -1120,8 +1138,39 @@ describe("wall board", () => {
     app.queries.clear();
   });
 
+  it("hides facilitator controls on the board in the Participant view", async () => {
+    const app = setup(
+      true,
+      `/sessions/${sessionId}`,
+      false,
+      false,
+      undefined,
+      true,
+      false,
+      "participant",
+    );
+    const user = userEvent.setup();
+    await screen.findByRole("tablist", { name: "Questions" });
+    expect(screen.queryByRole("link", { name: /Edit retro/ })).toBeNull();
+    await user.click(screen.getByRole("tab", { name: "What can we do to improve?" }));
+    const group = await screen.findByRole("region", { name: "Facilitator’s improvements" });
+    expect(within(group).queryByRole("checkbox")).toBeNull();
+    expect(within(group).queryByText("Move to…")).toBeNull();
+    expect(within(group).queryByRole("button", { name: /Delete improvement/ })).toBeNull();
+    app.queries.clear();
+  });
+
   it("gives facilitators the done tick and Move to on the improvements wall", async () => {
-    const app = setup(true, `/sessions/${sessionId}`, false, false, undefined, true);
+    const app = setup(
+      true,
+      `/sessions/${sessionId}`,
+      false,
+      false,
+      undefined,
+      true,
+      false,
+      "facilitator",
+    );
     const user = userEvent.setup();
     await user.click(await screen.findByRole("tab", { name: "What can we do to improve?" }));
     const group = await screen.findByRole("region", { name: "Facilitator’s improvements" });

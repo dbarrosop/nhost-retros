@@ -4,6 +4,7 @@ import { ActionIcon, IconButton } from "../../components/IconButton";
 import { ParticipantAvatar } from "../../components/ParticipantAvatar";
 import { useAuth } from "../../lib/auth";
 import { readFailed, useRetroQuery } from "../../lib/retro-api";
+import { facilitatingNow } from "../../lib/view";
 
 import {
   type AnswersResult,
@@ -38,7 +39,7 @@ export function Wall({
   ended: boolean;
   readOnly: boolean;
 }) {
-  const facilitator = !!useAuth().session?.user?.roles.includes("facilitator");
+  const facilitator = facilitatingNow(useAuth().session?.user?.roles);
   const [tab, setTab] = useState(questions[0]?.id ?? improvementsTab);
   const active = questions.find((question) => question.id === tab);
   const [top, setTop] = useState(0);
