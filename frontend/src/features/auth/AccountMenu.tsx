@@ -11,6 +11,7 @@ export function AccountMenu() {
         <>
           <ParticipantAvatar
             name={session?.user?.displayName || session?.user?.email || "Account"}
+            userId={session?.user?.id}
           />
           <span>Account</span>
         </>

@@ -50,6 +50,19 @@
   --chart-3: 30 80% 55%;
   --chart-4: 280 65% 60%;
   --chart-5: 340 75% 55%;
+  /* Avatar colors: one per person, spread around the color wheel. */
+  --avatar-0: 212 90% 66%;
+  --avatar-1: 26 95% 58%;
+  --avatar-2: 145 60% 50%;
+  --avatar-3: 275 80% 74%;
+  --avatar-4: 48 95% 56%;
+  --avatar-5: 330 85% 74%;
+  --avatar-6: 188 85% 50%;
+  --avatar-7: 85 65% 52%;
+  --avatar-8: 240 60% 62%;
+  --avatar-9: 2 80% 60%;
+  --avatar-10: 300 55% 56%;
+  --avatar-11: 165 70% 40%;
   --primary-emboss-edge: 217.24 100% 22.75%;
   --primary-emboss-depth: 218.33 100% 14.12%;
   --primary-gradient-from: 217.01 88.55% 44.51%;
@@ -875,33 +888,18 @@ button.primary-link {
 }
 
 .participant-avatar {
+  --tone: var(--avatar-0);
   display: grid;
   place-items: center;
   flex-shrink: 0;
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: hsl(var(--chart-2) / 0.16);
-  color: hsl(var(--chart-2));
+  background: hsl(var(--tone) / 0.16);
+  color: hsl(var(--tone));
   font-size: 0.7rem;
   font-weight: 650;
   letter-spacing: 0.02em;
-}
-.participant-avatar.tone-1 {
-  background: hsl(var(--chart-3) / 0.16);
-  color: hsl(var(--chart-3));
-}
-.participant-avatar.tone-2 {
-  background: hsl(var(--chart-1) / 0.16);
-  color: hsl(var(--chart-1));
-}
-.participant-avatar.tone-3 {
-  background: hsl(var(--chart-4) / 0.16);
-  color: hsl(var(--chart-4));
-}
-.participant-avatar.tone-4 {
-  background: hsl(var(--warning) / 0.16);
-  color: hsl(var(--warning));
 }
 
 .icon-button {

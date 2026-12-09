@@ -91,7 +91,8 @@ describe("ended-session permission metadata contracts", () => {
     for (const name of ["retro_answer_authors", "retro_answer_voters", "retro_follow_up_owners"])
       expect(permission(name)?.columns).toEqual(["id", "display_name", "email"]);
     expect(permission("retro_participant_accounts")).toBeUndefined();
-    expect(permission("retro_eligible_users")).toBeUndefined();
+    // The team list shows ids only (for avatar colors), never names or roles.
+    expect(permission("retro_eligible_users")?.columns).toEqual(["id"]);
   });
 
   // Rui, 2026-12-09: improvements are a shared wall. Everyone writes their own
@@ -146,5 +147,15 @@ describe("ended-session permission metadata contracts", () => {
         _where: { id: { _eq: "X-Hasura-User-Id" }, is_facilitator: { _eq: true } },
       },
     });
+  });
+
+  // Avatar colors (Rui, 2026-12-09): team members see the team by id only.
+  it("shows the team to its members by id only, never names, emails or roles", () => {
+    const select = permission("retro_eligible_users");
+    expect(select?.columns).toEqual(["id"]);
+    expect(select?.filter).toEqual(eligible);
+    expect(select?.allow_aggregations).not.toBe(true);
+    for (const operation of ["insert", "update", "delete"])
+      expect(permission("retro_eligible_users", operation)).toBeUndefined();
   });
 });

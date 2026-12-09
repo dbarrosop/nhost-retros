@@ -732,3 +732,14 @@ tables for themes and follow-ups and the live room worker are untouched.
   pulses. Once there, the button becomes a tick.
 - Left as is on the server: participants may still add their own improvements
   there; the app no longer offers it.
+
+## One avatar color per person (Rui, 2026-12-09)
+
+- 12 avatar color tokens (`--avatar-0` to `--avatar-11`). Each team member
+  gets their own, picked by who they are (not the name shown), so a person
+  has the same color on every screen and for everyone. Up to 12 people never
+  share a color.
+- Backend (Rui said yes): team members may read the team list, ids only
+  (`retroTeam`), so every screen can hand out the colors the same way.
+- Your own cards show your real initials and color, even where the label
+  says "You".

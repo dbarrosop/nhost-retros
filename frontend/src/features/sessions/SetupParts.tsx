@@ -285,7 +285,7 @@ export function PeopleTiles({
               title={account.email}
               onClick={() => onToggle(account, !on)}
             >
-              <ParticipantAvatar name={name} />
+              <ParticipantAvatar name={name} userId={account.id} />
               <span className="person-tile-name">{name}</span>
               {you ? (
                 <span className="person-tile-you">You</span>

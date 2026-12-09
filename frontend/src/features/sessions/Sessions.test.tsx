@@ -102,8 +102,10 @@ function setup(
   vi.stubGlobal(
     "fetch",
     vi.fn(async (_url, options: RequestInit) => {
-      roles.push((options.headers as Record<string, string>)["x-hasura-role"] ?? "");
       const body = JSON.parse(options.body as string);
+      // The ids-only team lookup for avatar colors is left out of the role count.
+      if (!String(body.query).includes("query Team"))
+        roles.push((options.headers as Record<string, string>)["x-hasura-role"] ?? "");
       // The AI grouping function: puts every answer of the question in one group.
       if (String(_url).endsWith("/group-answers")) {
         requests.push({ query: "group-answers", variables: body });
@@ -116,6 +118,9 @@ function setup(
         };
         return Response.json({ grouped: 1 });
       }
+      // Avatar colors read the team once; not part of what these tests count.
+      if (body.query.includes("query Team"))
+        return Response.json({ data: { retroTeam: [{ id: "test" }, { id: "bob" }] } });
       requests.push(body);
       const record = {
         id: sessionId,

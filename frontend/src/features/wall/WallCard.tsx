@@ -41,7 +41,11 @@ export function WallCard({
     >
       {showAuthor && (
         <span className="wall-card-author">
-          <ParticipantAvatar name={author} />
+          {/* Your real initials and color, also where the label says "You". */}
+          <ParticipantAvatar
+            name={answer.author?.displayName || answer.author?.email || author}
+            userId={answer.author?.id}
+          />
           {author}
         </span>
       )}

@@ -62,7 +62,7 @@ export function Votes({
       <span className="voter-avatars" aria-hidden="true">
         {names.slice(0, 5).map((name, index) => (
           // Same avatar, same color as on the person's own card.
-          <ParticipantAvatar key={votes[index]?.userId} name={name} />
+          <ParticipantAvatar key={votes[index]?.userId} name={name} userId={votes[index]?.userId} />
         ))}
         {names.length > 5 && <span className="voter-more">+{names.length - 5}</span>}
       </span>

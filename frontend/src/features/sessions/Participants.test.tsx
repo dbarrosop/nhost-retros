@@ -41,6 +41,9 @@ function setup(ended = false) {
     "fetch",
     vi.fn(async (_url, options: RequestInit) => {
       const body = JSON.parse(options.body as string);
+      // Avatar colors read the team once; not part of what these tests count.
+      if (body.query.includes("query Team"))
+        return Response.json({ data: { retroTeam: [{ id: "test" }, { id: "bob" }] } });
       requests.push({
         ...body,
         role: (options.headers as Record<string, string>)["x-hasura-role"],

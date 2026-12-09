@@ -318,7 +318,7 @@ function PersonGroup({ group, mine, locked }: { group: Group; mine: boolean; loc
       aria-label={mine ? "Your cards" : `${group.name}’s cards`}
     >
       <header className="wall-group-head" title={group.email}>
-        <ParticipantAvatar name={group.name} />
+        <ParticipantAvatar name={group.name} userId={group.id} />
         <span className="wall-group-name">{mine ? "You" : group.name}</span>
       </header>
       {group.answers.map((answer) => (

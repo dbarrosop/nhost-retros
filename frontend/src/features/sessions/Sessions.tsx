@@ -140,8 +140,8 @@ function SessionCard({
           <dd>
             {people.size > 0 && (
               <span className="session-people" aria-hidden="true">
-                {[...people.values()].slice(0, 5).map((name) => (
-                  <ParticipantAvatar key={name} name={name} />
+                {[...people].slice(0, 5).map(([id, name]) => (
+                  <ParticipantAvatar key={id} name={name} userId={id} />
                 ))}
               </span>
             )}
