@@ -661,3 +661,11 @@
   (and Open board in the header) leading to the board. Retro cards open the
   board for everyone; facilitators get "Edit questions" on the board. The per
   question regrouping boards are no longer linked.
+
+- Facilitators can delete any retrospective, ended or full (Rui, 2026-12-09).
+  The session's delete trigger removes follow-ups, cards (with likes and theme
+  links) and questions first; participants and improvements cascade, and items
+  that were moved into it become open again where they came from. Every other
+  guard still refuses changes to ended retros: they only step aside for the rows
+  of the retro being deleted, in that transaction. Delete is the trash icon on
+  the setup page, with a confirmation.

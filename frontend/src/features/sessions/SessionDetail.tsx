@@ -91,48 +91,50 @@ export function SessionDetail({ id, role }: { id: string; role: AppRole }) {
                     </span>
                   </p>
                 </div>
-                {!session.ended && !query.isError && (
+                {!query.isError && (
                   <fieldset className="title-actions" aria-label="Session actions">
-                    {!renaming && (
-                      <IconButton
-                        label="Rename session"
-                        icon="edit"
-                        disabled={change.isPending}
-                        onClick={() => setRenaming(true)}
-                      />
+                    {!session.ended && (
+                      <>
+                        {!renaming && (
+                          <IconButton
+                            label="Rename session"
+                            icon="edit"
+                            disabled={change.isPending}
+                            onClick={() => setRenaming(true)}
+                          />
+                        )}
+                        <ConfirmAction
+                          label="End session"
+                          icon="end"
+                          title="End this retrospective?"
+                          description="Ending is permanent. The session name, questions, answer cards and votes will be frozen, including changes from other open tabs. Participants will also see the themes. You can still tick improvements. You cannot reopen it."
+                          disabled={change.isPending}
+                          onConfirm={async () => {
+                            await change.mutateAsync({
+                              query: endSession,
+                              variables: { id },
+                              field: "updateRetroSessions",
+                            });
+                          }}
+                          afterConfirm={() => document.getElementById("session-title")?.focus()}
+                        />
+                      </>
                     )}
                     <ConfirmAction
-                      label="End session"
-                      icon="end"
-                      title="End this retrospective?"
-                      description="Ending is permanent. The session name, questions, answer cards and votes will be frozen, including changes from other open tabs. Participants will also see the themes. You can still tick improvements. You cannot reopen it."
+                      label="Delete retrospective"
+                      icon="delete"
+                      title="Delete this retrospective?"
+                      description="Its questions, cards, likes, participants and improvements are deleted for everyone. This cannot be undone."
                       disabled={change.isPending}
                       onConfirm={async () => {
                         await change.mutateAsync({
-                          query: endSession,
+                          query: deleteSession,
                           variables: { id },
-                          field: "updateRetroSessions",
+                          field: "deleteRetroSessions",
                         });
+                        await navigate({ to: "/facilitate" });
                       }}
-                      afterConfirm={() => document.getElementById("session-title")?.focus()}
                     />
-                    {session.questions.length === 0 && (
-                      <ConfirmAction
-                        label="Delete session"
-                        icon="delete"
-                        title="Delete this empty session?"
-                        description="Only an active session with no questions can be deleted. This cannot be undone."
-                        disabled={change.isPending}
-                        onConfirm={async () => {
-                          await change.mutateAsync({
-                            query: deleteSession,
-                            variables: { id },
-                            field: "deleteRetroSessions",
-                          });
-                          await navigate({ to: "/facilitate" });
-                        }}
-                      />
-                    )}
                   </fieldset>
                 )}
               </header>

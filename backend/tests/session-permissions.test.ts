@@ -108,4 +108,18 @@ describe("ended-session permission metadata contracts", () => {
     // The retro an item belongs to never changes; moving makes a copy instead.
     expect(facilitator("update")?.columns).toEqual(["text", "done", "moved_to_session_id"]);
   });
+
+  // Rui, 2026-12-09: facilitators can delete any retro, ended or with content.
+  it("lets only facilitators delete a retro, whatever it holds", () => {
+    expect(permission("retro_sessions", "delete")).toBeUndefined();
+    const facilitator = table("retro_sessions").delete_permissions?.find(
+      (entry) => entry.role === "facilitator",
+    )?.permission;
+    expect(facilitator?.filter).toEqual({
+      _exists: {
+        _table: { name: "retro_eligible_users", schema: "public" },
+        _where: { id: { _eq: "X-Hasura-User-Id" }, is_facilitator: { _eq: true } },
+      },
+    });
+  });
 });

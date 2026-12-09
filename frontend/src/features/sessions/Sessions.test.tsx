@@ -173,7 +173,9 @@ function setup(
                 ? "updateRetroSessions"
                 : body.query.includes("EditQuestion")
                   ? "updateRetroQuestions"
-                  : "insertRetroQuestions";
+                  : body.query.includes("DeleteSession")
+                    ? "deleteRetroSessions"
+                    : "insertRetroQuestions";
         return Response.json({
           data: { [field]: { affected_rows: affected, returning: [{ id: "new-session" }] } },
         });
@@ -414,6 +416,21 @@ describe("authorized retrospective workspace", () => {
     for (const link of screen.getAllByRole("link", { name: "All retrospectives" }))
       expect(link).toHaveAttribute("href", "/facilitate");
     expect(screen.queryByRole("link", { name: "Retrospectives" })).toBeNull();
+    app.queries.clear();
+  });
+
+  it("lets facilitators delete a retrospective that has questions", async () => {
+    const app = setup(true, `/facilitate/${sessionId}`);
+    const user = userEvent.setup();
+    await screen.findByRole("heading", { name: "October retrospective", level: 1 });
+    await user.click(screen.getByRole("button", { name: "Delete retrospective" }));
+    const dialog = screen.getByRole("dialog", { name: "Delete this retrospective?" });
+    expect(dialog).toHaveTextContent("cannot be undone");
+    await user.click(within(dialog).getByRole("button", { name: "Delete retrospective" }));
+    await waitFor(() => expect(app.router.state.location.pathname).toBe("/facilitate"));
+    expect(app.requests.find((r) => r.query.includes("mutation DeleteSession"))?.variables).toEqual(
+      { id: sessionId },
+    );
     app.queries.clear();
   });
 
