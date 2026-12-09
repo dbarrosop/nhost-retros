@@ -94,19 +94,44 @@ describe("ended-session permission metadata contracts", () => {
     expect(permission("retro_eligible_users")).toBeUndefined();
   });
 
-  it("lets participants read improvements while only facilitators write them", () => {
+  // Rui, 2026-12-09: improvements are a shared wall. Everyone writes their own
+  // while the retro is active; facilitators still tick, edit and move any of them.
+  it("lets participants write only their own improvements, only while active", () => {
     expect(permission("retro_improvements")?.filter).toEqual({
       _and: [eligible, { session: member }],
     });
-    for (const operation of ["insert", "update", "delete"])
-      expect(permission("retro_improvements", operation)).toBeUndefined();
+    expect(permission("retro_improvements")?.columns).toContain("author_id");
+    const own = {
+      _and: [
+        { author_id: { _eq: "X-Hasura-User-Id" } },
+        eligible,
+        { session: { ended: { _eq: false }, ...member } },
+      ],
+    };
+    const insert = table("retro_improvements").insert_permissions?.find(
+      (entry) => entry.role === "user",
+    )?.permission as Permission & { set?: unknown };
+    expect(insert?.check).toEqual(own);
+    expect(insert?.set).toEqual({ author_id: "X-Hasura-User-Id" });
+    expect(insert?.columns).toEqual(["session_id", "text"]);
+    expect(permission("retro_improvements", "update")?.filter).toEqual(own);
+    expect(permission("retro_improvements", "update")?.check).toEqual(own);
+    // Participants change only the text: never done, moved or the author.
+    expect(permission("retro_improvements", "update")?.columns).toEqual(["text"]);
+    expect(permission("retro_improvements", "delete")?.filter).toEqual(own);
     const facilitator = (operation: string) =>
       table("retro_improvements")[`${operation}_permissions`]?.find(
         (entry) => entry.role === "facilitator",
-      )?.permission;
+      )?.permission as (Permission & { set?: unknown }) | undefined;
     expect(facilitator("insert")?.columns).toEqual(["session_id", "text"]);
+    expect(facilitator("insert")?.set).toEqual({ author_id: "X-Hasura-User-Id" });
     // The retro an item belongs to never changes; moving makes a copy instead.
     expect(facilitator("update")?.columns).toEqual(["text", "done", "moved_to_session_id"]);
+    expect(permission("retro_improvement_authors")?.columns).toEqual([
+      "id",
+      "display_name",
+      "email",
+    ]);
   });
 
   // Rui, 2026-12-09: facilitators can delete any retro, ended or with content.

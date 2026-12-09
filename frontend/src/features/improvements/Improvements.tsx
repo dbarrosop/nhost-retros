@@ -171,7 +171,7 @@ function TodoItem({
 }
 
 /** "Moved to <retro>", linking there when you can open it. */
-function MovedTo({ sessionId, facilitator }: { sessionId: string; facilitator: boolean }) {
+export function MovedTo({ sessionId, facilitator }: { sessionId: string; facilitator: boolean }) {
   const sessions = useSessions(facilitator ? "facilitator" : "user");
   const target = sessions.data?.retroSessions.find((retro) => retro.id === sessionId);
   return (
@@ -189,7 +189,7 @@ function MovedTo({ sessionId, facilitator }: { sessionId: string; facilitator: b
 }
 
 /** Unfinished items from the previous retro, one click to bring each here. */
-function FromLastRetro({ sessionId, createdAt }: { sessionId: string; createdAt: string }) {
+export function FromLastRetro({ sessionId, createdAt }: { sessionId: string; createdAt: string }) {
   const query = useRetroQuery<PreviousResult>(
     "facilitator",
     ["previous-improvements", sessionId],
@@ -230,7 +230,7 @@ function FromLastRetro({ sessionId, createdAt }: { sessionId: string; createdAt:
 }
 
 /** Send an unfinished item to another open retro: it is copied there, marked Moved here. */
-function MoveTo({ item, sessionId }: { item: Improvement; sessionId: string }) {
+export function MoveTo({ item, sessionId }: { item: Improvement; sessionId: string }) {
   const sessions = useSessions("facilitator");
   const change = useChange("facilitator");
   const targets =

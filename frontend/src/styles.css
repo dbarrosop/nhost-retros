@@ -3374,3 +3374,31 @@ dialog .dialog-description {
   color: hsl(var(--muted-foreground));
   cursor: default;
 }
+.improvement-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: hsl(var(--muted-foreground));
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.improvement-card.done .answer-text,
+.improvement-card.moved .answer-text {
+  color: hsl(var(--muted-foreground));
+}
+.improvement-card.done .answer-text {
+  text-decoration: line-through;
+}
+.wall-improvements:empty {
+  display: none;
+}
+.wall-improvements .from-last-retro {
+  margin-bottom: 1.5rem;
+}
+.improvement-card .wall-card-foot {
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+}
+.improvement-card .todo-tag {
+  white-space: normal;
+}

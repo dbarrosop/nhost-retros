@@ -1122,6 +1122,45 @@ describe("wall board", () => {
     app.queries.clear();
   });
 
+  it("lets everyone add improvements, grouped by person; only facilitators tick them", async () => {
+    const app = setup(false, `/sessions/${sessionId}`, false, false, undefined, true);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("tab", { name: "What can we do to improve?" }));
+    const group = await screen.findByRole("region", { name: "Facilitator’s improvements" });
+    expect(within(group).getByText("Publish release notes")).toBeVisible();
+    expect(within(group).getByText(/Moved to/)).toBeVisible();
+    expect(within(group).queryByRole("checkbox")).toBeNull();
+    expect(within(group).queryByRole("button", { name: /Delete improvement/ })).toBeNull();
+    await user.type(
+      screen.getByRole("textbox", { name: "Add an improvement" }),
+      "Pair on reviews{Enter}",
+    );
+    await waitFor(() =>
+      expect(
+        app.requests.find((r) => r.query.includes("mutation AddImprovement"))?.variables,
+      ).toEqual({ sessionId, text: "Pair on reviews" }),
+    );
+    app.queries.clear();
+  });
+
+  it("gives facilitators the done tick and Move to on the improvements wall", async () => {
+    const app = setup(true, `/sessions/${sessionId}`, false, false, undefined, true);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("tab", { name: "What can we do to improve?" }));
+    const group = await screen.findByRole("region", { name: "Facilitator’s improvements" });
+    const tick = within(group).getByRole("checkbox", { name: "Done" });
+    expect(
+      within(group).getByLabelText("Move to another retro: Publish release notes"),
+    ).toBeVisible();
+    await user.click(tick);
+    await waitFor(() =>
+      expect(
+        app.requests.find((r) => r.query.includes("mutation SetImprovementDone"))?.variables,
+      ).toEqual({ id: "improvement", done: true }),
+    );
+    app.queries.clear();
+  });
+
   it("switches back to the canvas board and remembers it", async () => {
     const app = setup(false, `/sessions/${sessionId}`, true);
     const user = userEvent.setup();

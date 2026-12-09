@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { IconButton } from "../../components/IconButton";
 import { ParticipantAvatar } from "../../components/ParticipantAvatar";
 import { useAuth } from "../../lib/auth";
@@ -14,12 +14,12 @@ import {
   editAnswer,
   type SharedAnswer,
 } from "../answers/api";
-import { Improvements } from "../improvements/Improvements";
 import type { Question } from "../sessions/api";
 import { useChange } from "../sessions/controls";
 import { BoardSwitch } from "./BoardSwitch";
+import { CardInput } from "./CardInput";
+import { ImprovementsWall } from "./ImprovementsWall";
 
-const maximum = 4000;
 const improvementsTab = "improvements";
 
 /** The retro as a wall: a tab per question, everyone's cards grouped by person,
@@ -123,16 +123,12 @@ export function Wall({
           readOnly={readOnly}
         />
       ) : (
-        <div className="wall-scroll" id="wall-panel" role="tabpanel" aria-labelledby={`tab-${tab}`}>
-          <div className="wall-improvements">
-            <Improvements
-              sessionId={sessionId}
-              createdAt={createdAt}
-              ended={ended}
-              readOnly={readOnly}
-            />
-          </div>
-        </div>
+        <ImprovementsWall
+          sessionId={sessionId}
+          createdAt={createdAt}
+          ended={ended}
+          readOnly={readOnly}
+        />
       )}
     </div>
   );
@@ -353,112 +349,5 @@ function Composer({ questionId }: { questionId: string }) {
         }
       />
     </div>
-  );
-}
-
-/** Enter sends, Shift+Enter starts a new line, Escape cancels an edit. */
-function CardInput({
-  label,
-  initial = "",
-  placeholder,
-  submit,
-  autoFocus = false,
-  big = false,
-  onSend,
-  onCancel,
-}: {
-  label: string;
-  initial?: string;
-  placeholder?: string;
-  submit: string;
-  autoFocus?: boolean;
-  big?: boolean;
-  onSend: (text: string) => Promise<unknown>;
-  onCancel?: () => void;
-}) {
-  const [text, setText] = useState(initial);
-  const [sending, setSending] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const field = useRef<HTMLTextAreaElement>(null);
-  useLayoutEffect(() => {
-    const element = field.current;
-    if (!element) return;
-    element.style.height = "auto";
-    element.style.height = `${Math.min(element.scrollHeight, 200)}px`;
-  });
-  const send = async () => {
-    const value = text.trim();
-    if (!value || sending) return;
-    setSending(true);
-    setFailed(false);
-    try {
-      await onSend(value);
-      setText("");
-    } catch {
-      setFailed(true);
-    } finally {
-      setSending(false);
-      field.current?.focus();
-    }
-  };
-  return (
-    <form
-      className={`card-input ${big ? "big" : ""}`}
-      onSubmit={(event) => {
-        event.preventDefault();
-        void send();
-      }}
-    >
-      <textarea
-        ref={field}
-        rows={1}
-        aria-label={label}
-        placeholder={placeholder}
-        value={text}
-        maxLength={maximum}
-        // biome-ignore lint/a11y/noAutofocus: the input is the point of this screen.
-        autoFocus={autoFocus}
-        onChange={(event) => setText(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-            event.preventDefault();
-            void send();
-          }
-          if (event.key === "Escape") onCancel?.();
-        }}
-      />
-      <button
-        type="submit"
-        className={big ? "card-input-send" : "secondary-button"}
-        aria-label={submit}
-        title={big ? submit : undefined}
-        disabled={sending || !text.trim()}
-      >
-        {big ? <SendIcon /> : submit}
-      </button>
-      {failed && (
-        <p role="alert" className="form-error">
-          Couldn’t save. Try again.
-        </p>
-      )}
-    </form>
-  );
-}
-
-function SendIcon() {
-  return (
-    <svg
-      viewBox="0 0 20 20"
-      width="18"
-      height="18"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M10 16V4M5 9l5-5 5 5" />
-    </svg>
   );
 }

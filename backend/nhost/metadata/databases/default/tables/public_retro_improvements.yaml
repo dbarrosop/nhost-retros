@@ -3,6 +3,8 @@ table:
   schema: public
 configuration:
   column_config:
+    author_id:
+      custom_name: authorId
     created_at:
       custom_name: createdAt
     moved_to_session_id:
@@ -10,6 +12,7 @@ configuration:
     session_id:
       custom_name: sessionId
   custom_column_names:
+    author_id: authorId
     created_at: createdAt
     moved_to_session_id: movedToSessionId
     session_id: sessionId
@@ -20,6 +23,15 @@ configuration:
     select: retroImprovements
     update: updateRetroImprovements
 object_relationships:
+  - name: author
+    using:
+      manual_configuration:
+        column_mapping:
+          author_id: id
+        insertion_order: null
+        remote_table:
+          name: retro_improvement_authors
+          schema: public
   - name: session
     using:
       foreign_key_constraint_on: session_id
@@ -36,6 +48,32 @@ insert_permissions:
               _eq: X-Hasura-User-Id
             is_facilitator:
               _eq: true
+      set:
+        author_id: X-Hasura-User-Id
+      columns:
+        - session_id
+        - text
+  - role: user
+    permission:
+      check:
+        _and:
+          - author_id:
+              _eq: X-Hasura-User-Id
+          - _exists:
+              _table:
+                name: retro_eligible_users
+                schema: public
+              _where:
+                id:
+                  _eq: X-Hasura-User-Id
+          - session:
+              ended:
+                _eq: false
+              participants:
+                user_id:
+                  _eq: X-Hasura-User-Id
+      set:
+        author_id: X-Hasura-User-Id
       columns:
         - session_id
         - text
@@ -48,6 +86,7 @@ select_permissions:
         - text
         - done
         - moved_to_session_id
+        - author_id
         - created_at
       filter:
         _exists:
@@ -67,6 +106,7 @@ select_permissions:
         - text
         - done
         - moved_to_session_id
+        - author_id
         - created_at
       filter:
         _and:
@@ -99,6 +139,44 @@ update_permissions:
             is_facilitator:
               _eq: true
       check: null
+  - role: user
+    permission:
+      columns:
+        - text
+      filter:
+        _and:
+          - author_id:
+              _eq: X-Hasura-User-Id
+          - _exists:
+              _table:
+                name: retro_eligible_users
+                schema: public
+              _where:
+                id:
+                  _eq: X-Hasura-User-Id
+          - session:
+              ended:
+                _eq: false
+              participants:
+                user_id:
+                  _eq: X-Hasura-User-Id
+      check:
+        _and:
+          - author_id:
+              _eq: X-Hasura-User-Id
+          - _exists:
+              _table:
+                name: retro_eligible_users
+                schema: public
+              _where:
+                id:
+                  _eq: X-Hasura-User-Id
+          - session:
+              ended:
+                _eq: false
+              participants:
+                user_id:
+                  _eq: X-Hasura-User-Id
 delete_permissions:
   - role: facilitator
     permission:
@@ -112,3 +190,22 @@ delete_permissions:
               _eq: X-Hasura-User-Id
             is_facilitator:
               _eq: true
+  - role: user
+    permission:
+      filter:
+        _and:
+          - author_id:
+              _eq: X-Hasura-User-Id
+          - _exists:
+              _table:
+                name: retro_eligible_users
+                schema: public
+              _where:
+                id:
+                  _eq: X-Hasura-User-Id
+          - session:
+              ended:
+                _eq: false
+              participants:
+                user_id:
+                  _eq: X-Hasura-User-Id

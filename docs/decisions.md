@@ -676,3 +676,12 @@
   guard still refuses changes to ended retros: they only step aside for the rows
   of the retro being deleted, in that transaction. Delete is the trash icon on
   the setup page, with a confirmation.
+
+## Improvements are a shared wall (Rui, 2026-12-09)
+
+Backend change approved by Rui. Every participant adds, edits and deletes their
+own improvements while the retro is active; each one records its author
+(`author_id`, set by the server). Facilitators still tick done, move and delete
+any of them, and can add after the end. Older items have no author and show
+under "Facilitator". On the wall board the tab groups improvements by person,
+with the same bottom input as the questions.

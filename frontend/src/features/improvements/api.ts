@@ -1,9 +1,12 @@
-// A retro's improvements: one line each, ticked when done. Only facilitators write.
+// A retro's improvements: one line each, ticked when done. Everyone adds their own
+// while the retro is active; facilitators tick, move and tidy any of them.
 export type Improvement = {
   id: string;
   text: string;
   done: boolean;
   movedToSessionId: string | null;
+  authorId?: string | null;
+  author?: { id: string; displayName: string; email: string } | null;
 };
 export type ImprovementsResult = {
   retroSessions: { id: string; improvements: Improvement[] }[];
@@ -11,8 +14,13 @@ export type ImprovementsResult = {
 const fields = "id text done movedToSessionId";
 export const improvementsQuery = `query Improvements($sessionId: uuid!) {
   retroSessions(where: {id: {_eq: $sessionId}}) {
-    id improvements(order_by: [{createdAt: asc}, {id: asc}]) { ${fields} }
+    id improvements(order_by: [{createdAt: asc}, {id: asc}]) {
+      ${fields} authorId author { id displayName email }
+    }
   }
+}`;
+export const editImprovement = `mutation EditImprovement($id: uuid!, $text: String!) {
+  updateRetroImprovements(where: {id: {_eq: $id}}, _set: {text: $text}) { affected_rows }
 }`;
 /** The retro just before this one, with what it left unfinished. */
 export type PreviousResult = {
