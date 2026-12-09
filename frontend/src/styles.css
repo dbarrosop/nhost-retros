@@ -3474,3 +3474,19 @@ dialog .dialog-description {
 .wall-card .voter-avatars .participant-avatar {
   border-color: hsl(var(--card));
 }
+/* Voters look exactly like everyone's avatar elsewhere: no ring, no overlap. */
+.wall-card .voter-avatars {
+  gap: 0.2rem;
+}
+.wall-card .voter-avatars .participant-avatar {
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-left: 0;
+  border: 0;
+  font-size: 0.55rem;
+}
+.wall-group-head .participant-avatar {
+  width: 1.75rem;
+  height: 1.75rem;
+  font-size: 0.6rem;
+}
