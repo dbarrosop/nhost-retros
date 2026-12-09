@@ -724,5 +724,11 @@ tables for themes and follow-ups and the live room worker are untouched.
 - Creating a retro brings along everything still unfinished from earlier
   retros, tagged "From <retro>"; the originals show "Moved to <retro>". The
   manual Bring over and Move to are gone.
+- Newest items on top within open and done. The tab shows how many items
+  this retro's list holds, carried ones included.
+- Participants see no tick at all, only the list (done items crossed out).
+- Each group (not "Other") has an always visible "Add to improvements"
+  button that puts its title on the list; a dot flies to the tab, which
+  pulses. Once there, the button becomes a tick.
 - Left as is on the server: participants may still add their own improvements
   there; the app no longer offers it.

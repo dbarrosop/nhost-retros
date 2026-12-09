@@ -1,5 +1,14 @@
 import { Link } from "@tanstack/react-router";
+import { useRetroQuery } from "../../lib/retro-api";
 import { useSessions } from "../sessions/api";
+import { type ImprovementsResult, improvementsQuery } from "./api";
+
+/** One retro's improvements; the tab count, the list and the groups share it. */
+export function useImprovements(sessionId: string) {
+  return useRetroQuery<ImprovementsResult>("user", ["improvements", sessionId], improvementsQuery, {
+    sessionId,
+  });
+}
 
 // Where an unfinished item went when a newer retro took it over.
 

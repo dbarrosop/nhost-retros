@@ -1,7 +1,11 @@
 import { useState } from "react";
-import { ActionIcon } from "../../components/IconButton";
+import { ActionIcon, IconButton } from "../../components/IconButton";
+import { flyTo } from "../../lib/fly";
+import { useRetroApi } from "../../lib/retro-api";
 import type { SharedAnswer } from "../answers/api";
-import { ConfirmAction } from "../sessions/controls";
+import { addImprovement } from "../improvements/api";
+import { useImprovements } from "../improvements/Improvements";
+import { ConfirmAction, useChange } from "../sessions/controls";
 import type { TopicsResult, useGroupChanges } from "./groups";
 import { WallCard } from "./WallCard";
 
@@ -13,6 +17,7 @@ type Changes = ReturnType<typeof useGroupChanges>;
 /** The answers sorted into groups. New answers wait in "Not grouped yet" until
  * the facilitator groups them again or drags them into a group. */
 export function TopicWall({
+  sessionId,
   answers,
   topics,
   me,
@@ -20,6 +25,7 @@ export function TopicWall({
   canEdit,
   changes,
 }: {
+  sessionId: string;
   answers: SharedAnswer[];
   topics: TopicsResult;
   me?: string;
@@ -132,6 +138,9 @@ export function TopicWall({
                   <span className="wall-group-name">{topic.name}</span>
                 )}
                 <span className="count-badge">{items.length}</span>
+                {canEdit && topic.name !== "Other" && (
+                  <SendToImprovements sessionId={sessionId} name={topic.name} />
+                )}
                 {canEdit && (
                   <ConfirmAction
                     label={`Delete group ${topic.name}`}
@@ -225,6 +234,40 @@ function GroupName({ initial, onDone }: { initial: string; onDone: (name: string
           setValue(initial);
           onDone(initial);
         }
+      }}
+    />
+  );
+}
+
+/** Puts the group's title on this retro's improvements, with a dot flying to
+ * the Improvements tab. Shows a tick once it is there. */
+function SendToImprovements({ sessionId, name }: { sessionId: string; name: string }) {
+  const improvements = useImprovements(sessionId);
+  const add = useChange("facilitator");
+  const reader = useRetroApi("user");
+  const [sent, setSent] = useState(false);
+  const already =
+    sent ||
+    (improvements.data?.retroSessions[0]?.improvements ?? []).some(
+      (item) => !item.movedToSessionId && item.text.toLowerCase() === name.toLowerCase(),
+    );
+  return (
+    <IconButton
+      label={already ? "In improvements" : "Add to improvements"}
+      icon={already ? "check" : "listAdd"}
+      className={already ? "send-improvement added" : "send-improvement"}
+      disabled={already || add.isPending}
+      onClick={(event) => {
+        setSent(true);
+        flyTo(event.currentTarget, document.getElementById("tab-improvements"));
+        void add
+          .mutateAsync({
+            query: addImprovement,
+            variables: { sessionId, text: name },
+            field: "insertRetroImprovements",
+          })
+          .then(() => reader.invalidate())
+          .catch(() => setSent(false));
       }}
     />
   );

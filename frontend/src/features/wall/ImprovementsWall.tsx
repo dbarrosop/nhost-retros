@@ -1,18 +1,16 @@
 import { useId, useState } from "react";
 import { IconButton } from "../../components/IconButton";
 import { useAuth } from "../../lib/auth";
-import { readFailed, useRetroQuery } from "../../lib/retro-api";
+import { readFailed } from "../../lib/retro-api";
 import { useFacilitating } from "../../lib/view";
 import {
   addImprovement,
   deleteImprovement,
   editImprovement,
   type Improvement,
-  type ImprovementsResult,
-  improvementsQuery,
   setDone,
 } from "../improvements/api";
-import { MovedTo } from "../improvements/Improvements";
+import { MovedTo, useImprovements } from "../improvements/Improvements";
 import { ConfirmAction, useChange } from "../sessions/controls";
 import { CardInput } from "./CardInput";
 import { WallEmpty } from "./WallEmpty";
@@ -29,20 +27,17 @@ export function ImprovementsWall({
 }) {
   const me = useAuth().session?.user;
   const facilitator = useFacilitating(me?.roles);
-  const query = useRetroQuery<ImprovementsResult>(
-    "user",
-    ["improvements", sessionId],
-    improvementsQuery,
-    { sessionId },
-  );
+  const query = useImprovements(sessionId);
   const add = useChange("facilitator");
   const items = query.data?.retroSessions[0]?.improvements ?? [];
   const from = new Map(
     (query.data?.carried ?? []).map((item) => [item.text, item.session?.name ?? ""]),
   );
-  // Open first, then done, then the ones a newer retro took over.
+  // Open first, then done, then the ones a newer retro took over; newest on top.
   const rank = (item: Improvement) => (item.movedToSessionId ? 2 : item.done ? 1 : 0);
-  const sorted = [...items].sort((a, b) => rank(a) - rank(b));
+  const sorted = [...items].sort(
+    (a, b) => rank(a) - rank(b) || (b.createdAt ?? "").localeCompare(a.createdAt ?? ""),
+  );
   const open = items.filter((item) => !item.movedToSessionId);
   const done = open.filter((item) => item.done).length;
   const locked = readOnly || query.isError || query.isPending;
@@ -130,22 +125,24 @@ function ImprovementRow({
   const moved = !!item.movedToSessionId;
   return (
     <li className={`todo-row ${item.done ? "done" : ""} ${moved ? "moved" : ""}`}>
-      <input
-        id={tick}
-        type="checkbox"
-        checked={item.done}
-        // Only the facilitator ticks; others see the state.
-        disabled={!canEdit || moved || change.isPending}
-        onChange={(event) =>
-          void change
-            .mutateAsync({
-              query: setDone,
-              variables: { id: item.id, done: event.target.checked },
-              field: "updateRetroImprovements",
-            })
-            .catch(() => {})
-        }
-      />
+      {/* Only the facilitator gets a tick; others see done items crossed out. */}
+      {canEdit && (
+        <input
+          id={tick}
+          type="checkbox"
+          checked={item.done}
+          disabled={moved || change.isPending}
+          onChange={(event) =>
+            void change
+              .mutateAsync({
+                query: setDone,
+                variables: { id: item.id, done: event.target.checked },
+                field: "updateRetroImprovements",
+              })
+              .catch(() => {})
+          }
+        />
+      )}
       {editing ? (
         <div className="todo-row-edit">
           <CardInput

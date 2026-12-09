@@ -180,19 +180,21 @@ function setup(
                 a.id === body.variables.id ? { ...a, text: body.variables.text } : a,
               ),
             );
-        const field = body.query.includes("AddAnswer")
-          ? "insertRetroAnswers"
-          : body.query.includes("EditAnswer")
-            ? "updateRetroAnswers"
-            : body.query.includes("CreateSession")
-              ? "insertRetroSessions"
-              : body.query.includes("RenameSession")
-                ? "updateRetroSessions"
-                : body.query.includes("EditQuestion")
-                  ? "updateRetroQuestions"
-                  : body.query.includes("DeleteSession")
-                    ? "deleteRetroSessions"
-                    : "insertRetroQuestions";
+        const field = body.query.includes("AddImprovement")
+          ? "insertRetroImprovements"
+          : body.query.includes("AddAnswer")
+            ? "insertRetroAnswers"
+            : body.query.includes("EditAnswer")
+              ? "updateRetroAnswers"
+              : body.query.includes("CreateSession")
+                ? "insertRetroSessions"
+                : body.query.includes("RenameSession")
+                  ? "updateRetroSessions"
+                  : body.query.includes("EditQuestion")
+                    ? "updateRetroQuestions"
+                    : body.query.includes("DeleteSession")
+                      ? "deleteRetroSessions"
+                      : "insertRetroQuestions";
         return Response.json({
           data: { [field]: { affected_rows: affected, returning: [{ id: "new-session" }] } },
         });
@@ -624,7 +626,7 @@ describe("authorized retrospective workspace", () => {
     const list = await screen.findByRole("list", { name: "Improvements" });
     const moved = within(list).getByText("Fix flaky deploys").closest("li");
     if (!moved) throw new Error("Missing moved item");
-    expect(within(moved).getByRole("checkbox")).toBeDisabled();
+    expect(within(moved).queryByRole("checkbox")).toBeNull();
     expect(within(moved).queryByRole("button", { name: "Edit improvement" })).toBeNull();
     expect(
       await within(moved).findByRole("link", { name: "November retrospective" }),
@@ -646,6 +648,10 @@ describe("authorized retrospective workspace", () => {
     await user.click(await screen.findByRole("tab", { name: "Improvements" }));
     const list = await screen.findByRole("list", { name: "Improvements" });
     expect(screen.getByText("0 of 1 done")).toBeVisible();
+    // The tab counts what's on this retro's list (not what moved on).
+    expect(screen.getByRole("tab", { name: /Improvements/ })).toHaveTextContent(
+      /Improvements\s*1$/,
+    );
     await user.click(within(list).getByRole("checkbox", { name: "Publish release notes" }));
     await user.type(
       screen.getByRole("textbox", { name: "Add an improvement" }),
@@ -989,6 +995,14 @@ describe("wall board", () => {
       [{ questionId }],
     );
     expect(within(group).getByRole("combobox", { name: "Move to group" })).toHaveValue("topic-1");
+    // A group's title goes to the improvements in one click.
+    await user.click(within(group).getByRole("button", { name: "Add to improvements" }));
+    await waitFor(() =>
+      expect(
+        app.requests.find((r) => r.query.includes("mutation AddImprovement"))?.variables,
+      ).toEqual({ sessionId, text: "Wins" }),
+    );
+    expect(within(group).getByRole("button", { name: "In improvements" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "By person" }));
     expect(await screen.findByRole("region", { name: "Your cards" })).toBeVisible();
     expect(screen.queryByRole("region", { name: "Wins" })).toBeNull();
@@ -1046,7 +1060,7 @@ describe("wall board", () => {
     const list = await screen.findByRole("list", { name: "Improvements" });
     expect(within(list).getByText("Publish release notes")).toBeVisible();
     expect(within(list).getByText(/Moved to/)).toBeVisible();
-    for (const tick of within(list).getAllByRole("checkbox")) expect(tick).toBeDisabled();
+    expect(within(list).queryByRole("checkbox")).toBeNull();
     expect(within(list).queryByRole("button", { name: /Delete improvement/ })).toBeNull();
     expect(screen.queryByRole("textbox", { name: "Add an improvement" })).toBeNull();
     app.queries.clear();
@@ -1093,7 +1107,7 @@ describe("wall board", () => {
     expect(screen.queryByRole("link", { name: /Edit retro/ })).toBeNull();
     await user.click(screen.getByRole("tab", { name: "Improvements" }));
     const list = await screen.findByRole("list", { name: "Improvements" });
-    for (const tick of within(list).getAllByRole("checkbox")) expect(tick).toBeDisabled();
+    expect(within(list).queryByRole("checkbox")).toBeNull();
     expect(within(list).queryByRole("button", { name: /Delete improvement/ })).toBeNull();
     expect(screen.queryByRole("textbox", { name: "Add an improvement" })).toBeNull();
     app.queries.clear();

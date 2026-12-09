@@ -7,6 +7,7 @@ import { readFailed, useRetroQuery } from "../../lib/retro-api";
 import { useFacilitating } from "../../lib/view";
 
 import { type AnswersResult, addAnswer, answersQuery, type SharedAnswer } from "../answers/api";
+import { useImprovements } from "../improvements/Improvements";
 import type { Question } from "../sessions/api";
 import { ConfirmAction, useChange } from "../sessions/controls";
 import { CardInput } from "./CardInput";
@@ -35,6 +36,9 @@ export function Wall({
 }) {
   const facilitator = useFacilitating(useAuth().session?.user?.roles);
   const [tab, setTab] = useState(questions[0]?.id ?? improvementsTab);
+  const improvementCount = (
+    useImprovements(sessionId).data?.retroSessions[0]?.improvements ?? []
+  ).filter((item) => !item.movedToSessionId).length;
   const active = questions.find((question) => question.id === tab);
   const [top, setTop] = useState(0);
 
@@ -84,7 +88,9 @@ export function Wall({
                 title="What can we do to improve?"
                 onClick={() => setTab(improvementsTab)}
               >
-                Improvements
+                <span className="wall-tab-text">Improvements</span>
+                {/* Everything on this retro's list, carried ones included. */}
+                {!!improvementCount && <span className="count-badge">{improvementCount}</span>}
               </button>
             )}
           </div>
@@ -278,6 +284,7 @@ function QuestionWall({
         )}
         {view === "topic" && topics.data ? (
           <TopicWall
+            sessionId={question.sessionId}
             answers={answers}
             topics={topics.data}
             me={me?.id}

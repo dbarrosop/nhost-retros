@@ -2366,3 +2366,42 @@ fieldset.view-switch {
   width: 28px;
   height: 28px;
 }
+/* Cards always fit their group, whatever is inside them (grouped view). */
+.wall-group {
+  grid-template-columns: minmax(0, 1fr);
+}
+.wall-card,
+.wall-card-foot,
+.card-move {
+  min-width: 0;
+}
+
+/* The dot that flies from a group to the Improvements tab, and the tab's pulse. */
+.fly-dot {
+  position: fixed;
+  z-index: 100;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: hsl(var(--primary));
+  box-shadow: 0 0 0 4px hsl(var(--primary) / 0.25);
+  pointer-events: none;
+}
+.fly-pulse {
+  animation: fly-pulse 500ms ease-out;
+}
+@keyframes fly-pulse {
+  0% {
+    box-shadow: 0 0 0 0 hsl(var(--primary) / 0.5);
+  }
+  100% {
+    box-shadow: 0 0 0 10px hsl(var(--primary) / 0);
+  }
+}
+/* Sending a group to improvements is the main action: always visible. */
+.topic-group .wall-group-head .icon-button.send-improvement {
+  opacity: 1;
+}
+.topic-group .wall-group-head .icon-button.send-improvement.added {
+  color: hsl(var(--primary));
+}

@@ -5,6 +5,7 @@ export type Improvement = {
   text: string;
   done: boolean;
   movedToSessionId: string | null;
+  createdAt?: string;
   authorId?: string | null;
   author?: { id: string; displayName: string; email: string } | null;
 };
@@ -13,7 +14,7 @@ export type ImprovementsResult = {
   /** The originals of items carried into this retro, to say where each came from. */
   carried?: { text: string; session: { name: string } | null }[];
 };
-const fields = "id text done movedToSessionId";
+const fields = "id text done movedToSessionId createdAt";
 export const improvementsQuery = `query Improvements($sessionId: uuid!) {
   retroSessions(where: {id: {_eq: $sessionId}}) {
     id improvements(order_by: [{createdAt: asc}, {id: asc}]) {
