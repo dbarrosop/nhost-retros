@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { DisclosureChevron } from "../../components/DisclosureChevron";
 import { useDrafts } from "../../lib/drafts";
 import { type AppRole, readFailed } from "../../lib/retro-api";
@@ -17,20 +18,14 @@ export function Sessions({ role }: { role: AppRole }) {
   const active = sessions.data?.retroSessions.filter((session) => !session.ended) ?? [];
   const ended = sessions.data?.retroSessions.filter((session) => session.ended) ?? [];
   const finishCreate = () => {
-    setCreating(false);
+    // Show the New retrospective button again before focusing it.
+    flushSync(() => setCreating(false));
     createButton.current?.focus();
   };
   return (
     <>
       <div className="workspace-heading">
-        <div>
-          <h1>Retrospectives</h1>
-          <p className="workspace-description">
-            {role === "facilitator"
-              ? "Create and guide your team’s retrospectives."
-              : "Choose a retrospective to reflect with your team."}
-          </p>
-        </div>
+        <h1>Retrospectives</h1>
         {role === "facilitator" && (
           <button
             ref={createButton}
@@ -38,6 +33,7 @@ export function Sessions({ role }: { role: AppRole }) {
             type="button"
             aria-expanded={creating}
             aria-controls={editorId}
+            hidden={creating}
             onClick={() => setCreating(true)}
           >
             <span aria-hidden="true">+</span> New retrospective
@@ -47,14 +43,14 @@ export function Sessions({ role }: { role: AppRole }) {
       {role === "facilitator" && (
         <div id={editorId}>
           {creating && (
-            <section className="editor-panel" aria-labelledby="new-session-title">
-              <h2 id="new-session-title">New retrospective</h2>
+            <section className="new-session" aria-label="New retrospective">
               <TextForm
                 label="Retrospective name"
                 draftKey="Session name"
                 maximum={120}
-                submit="Create retrospective"
+                submit="Create"
                 focusOnMount
+                inline
                 onCancel={finishCreate}
                 onSave={async (name) => {
                   await change.mutateAsync({
@@ -127,9 +123,7 @@ function SessionList({
             to={role === "facilitator" ? "/facilitate/$sessionId" : "/sessions/$sessionId"}
             params={{ sessionId: session.id }}
           >
-            <span className={`session-status ${session.ended ? "ended" : ""}`}>
-              {session.ended ? "Ended" : "Active"}
-            </span>
+            {session.ended && <span className="session-status ended">Ended</span>}
             <h3>{session.name}</h3>
             <span className="small-label">
               {new Date(session.createdAt).toLocaleDateString(undefined, {

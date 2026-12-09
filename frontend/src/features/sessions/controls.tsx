@@ -35,6 +35,7 @@ export function TextForm({
   disabled = false,
   multiline = false,
   focusOnMount = false,
+  inline = false,
   onSave,
   onCancel,
   onDirty,
@@ -49,6 +50,8 @@ export function TextForm({
   disabled?: boolean;
   multiline?: boolean;
   focusOnMount?: boolean;
+  /** One row: input, then the buttons. The label and hint stay for screen readers. */
+  inline?: boolean;
   onSave: (text: string) => Promise<unknown>;
   onCancel?: () => void;
   onDirty?: (dirty: boolean) => void;
@@ -79,7 +82,7 @@ export function TextForm({
   };
   return (
     <form
-      className="text-form"
+      className={inline ? "text-form text-form-inline" : "text-form"}
       aria-busy={pending}
       onSubmit={async (event) => {
         event.preventDefault();
@@ -104,9 +107,15 @@ export function TextForm({
         }
       }}
     >
-      <label htmlFor={id}>{label}</label>
-      {multiline ? <textarea {...input} rows={3} /> : <input {...input} type="text" />}
-      <span id={`${id}-hint`} className="field-hint">
+      <label htmlFor={id} className={inline ? "sr-only" : undefined}>
+        {label}
+      </label>
+      {multiline ? (
+        <textarea {...input} rows={3} />
+      ) : (
+        <input {...input} type="text" placeholder={inline ? label : undefined} />
+      )}
+      <span id={`${id}-hint`} className={inline ? "sr-only" : "field-hint"}>
         1–{maximum} characters. Plain text only.
       </span>
       {error && (

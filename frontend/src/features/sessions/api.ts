@@ -4,7 +4,7 @@ import { useRetroQuery } from "../../lib/retro-api";
 export type RetroSession = { id: string; name: string; ended: boolean; createdAt: string };
 export type Question = { id: string; text: string; sessionId: string; createdAt: string };
 export const sessionsQuery = `query Sessions {
-  retroSessions(order_by: [{createdAt: asc}, {id: asc}]) { id name ended createdAt }
+  retroSessions(order_by: [{createdAt: desc}, {id: desc}]) { id name ended createdAt }
 }`;
 export const sessionQuery = `query Session($id: uuid!) {
   retroSessions(where: {id: {_eq: $id}}) {

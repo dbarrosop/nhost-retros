@@ -246,7 +246,7 @@ describe("authorized retrospective workspace", () => {
     expect(screen.queryByText("VERIFIED ACCOUNT")).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "The approach" })).not.toBeInTheDocument();
     expect(screen.queryByRole("contentinfo")).not.toBeInTheDocument();
-    expect(screen.getByText("Facilitator view", { selector: "summary" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Facilitator" })).toHaveAttribute("aria-current");
     const signOutButton = screen.getByRole("button", { name: "Sign out" });
     expect(signOutButton).not.toBeVisible();
     expect(signOutButton).toHaveClass("popup-item");
@@ -278,111 +278,44 @@ describe("authorized retrospective workspace", () => {
     ["/facilitate", true],
     [`/facilitate/${sessionId}`, true],
     [`/facilitate/${sessionId}/questions/${questionId}`, true],
-  ] as const)("shows the current view and switches safely from %s", async (path, facilitating) => {
-    const app = setup(true, path);
-    const user = userEvent.setup();
-    const current = facilitating ? "Facilitator view" : "Participant view";
-    const other = facilitating ? "Participant view" : "Facilitator view";
-    const trigger = await screen.findByText(current, { selector: "summary" });
-    expect(trigger).toBeVisible();
-    expect(trigger.querySelector("svg.disclosure-chevron")).toHaveAttribute("aria-hidden", "true");
-    const otherOption = screen.getByRole("link", { name: other });
-    expect(otherOption).not.toBeVisible();
-    expect(otherOption).toHaveClass("popup-item");
-    expect(otherOption.closest(".popup-panel")).toHaveClass("header-menu-panel");
-    await user.click(trigger);
-    expect(screen.getByRole("link", { name: current })).toHaveAttribute("aria-current");
-    const target = screen.getByRole("link", { name: other });
-    expect(target).toBeVisible();
-    expect(target).not.toHaveAttribute("aria-current");
-    expect(target).toHaveAttribute("href", facilitating ? "/workspace" : "/facilitate");
-    await user.click(target);
-    await screen.findByRole("heading", { name: "Retrospectives", level: 1 });
-    const updated = screen.getByText(other, { selector: "summary" });
-    expect(updated).toBeVisible();
-    expect(updated).toHaveFocus();
-    expect(updated.closest("details")).not.toHaveAttribute("open");
-    expect(app.router.state.location.pathname).toBe(facilitating ? "/workspace" : "/facilitate");
-    expect(
-      app.queries
-        .getQueryCache()
-        .getAll()
-        .every((query) => query.queryKey[2] === (facilitating ? "user" : "facilitator")),
-    ).toBe(true);
-    app.queries.clear();
-  });
-
-  it.each([false, true])(
-    "keeps view options clickable through a transient focus loss (facilitating=%s)",
-    async (facilitating) => {
-      const app = setup(true, facilitating ? "/facilitate" : "/workspace");
+  ] as const)(
+    "shows the current view and switches with one click from %s",
+    async (path, facilitating) => {
+      const app = setup(true, path);
       const user = userEvent.setup();
-      const trigger = await screen.findByText(
-        facilitating ? "Facilitator view" : "Participant view",
-        { selector: "summary" },
-      );
-      await user.click(trigger);
-      // A pointer activation can blur the focused control without a new focus target.
-      // Hiding the menu here removes the link before the browser dispatches its click.
-      fireEvent.blur(trigger, { relatedTarget: null });
-      expect(trigger.closest("details")).toHaveAttribute("open");
-      const target = screen.getByRole("link", {
-        name: facilitating ? "Participant view" : "Facilitator view",
-      });
+      const current = facilitating ? "Facilitator" : "Participant";
+      const other = facilitating ? "Participant" : "Facilitator";
+      const view = await screen.findByRole("navigation", { name: "View" });
+      expect(within(view).getByRole("link", { name: current })).toHaveAttribute("aria-current");
+      const target = within(view).getByRole("link", { name: other });
       expect(target).toBeVisible();
+      expect(target).not.toHaveAttribute("aria-current");
+      expect(target).toHaveAttribute("href", facilitating ? "/workspace" : "/facilitate");
       await user.click(target);
+      await screen.findByRole("heading", { name: "Retrospectives", level: 1 });
       await waitFor(() =>
-        expect(app.router.state.location.pathname).toBe(
-          facilitating ? "/workspace" : "/facilitate",
-        ),
+        expect(
+          within(screen.getByRole("navigation", { name: "View" })).getByRole("link", {
+            name: other,
+          }),
+        ).toHaveAttribute("aria-current"),
       );
+      expect(app.router.state.location.pathname).toBe(facilitating ? "/workspace" : "/facilitate");
       expect(
-        screen.getByText(facilitating ? "Participant view" : "Facilitator view", {
-          selector: "summary",
-        }),
-      ).toBeVisible();
-      expect(trigger.closest("details")).not.toHaveAttribute("open");
+        app.queries
+          .getQueryCache()
+          .getAll()
+          .every((query) => query.queryKey[2] === (facilitating ? "user" : "facilitator")),
+      ).toBe(true);
       app.queries.clear();
     },
   );
 
-  it("dismisses the view menu with Escape, outside clicks and keyboard focus changes", async () => {
-    const app = setup(true, "/workspace");
-    const user = userEvent.setup();
-    const view = await screen.findByText("Participant view", { selector: "summary" });
-    const menu = view.closest("details");
-    await user.click(view);
-    await user.tab();
-    expect(screen.getByRole("link", { name: "Participant view" })).toHaveFocus();
-    await user.keyboard("{Escape}");
-    expect(view).toHaveFocus();
-    expect(menu).not.toHaveAttribute("open");
-    // Native summary Enter/Space activation is covered in the browser check.
-    await user.click(view);
-    expect(menu).toHaveAttribute("open");
-    await user.tab();
-    await user.tab();
-    await user.tab();
-    const account = screen.getByText("Account", { exact: true }).closest("summary");
-    expect(account).toHaveFocus();
-    expect(menu).not.toHaveAttribute("open");
-    await user.click(view);
-    await user.click(screen.getByRole("heading", { name: "Retrospectives", level: 1 }));
-    expect(menu).not.toHaveAttribute("open");
-    await user.click(view);
-    if (!account) throw new Error("Account disclosure missing");
-    await user.click(account);
-    expect(menu).not.toHaveAttribute("open");
-    expect(account.closest("details")).toHaveAttribute("open");
-    app.queries.clear();
-  });
-
-  it("labels participant-only accounts without offering a facilitator switch", async () => {
+  it("offers no view switch to participant-only accounts", async () => {
     const app = setup(false, "/workspace");
     await screen.findByRole("heading", { name: "Retrospectives", level: 1 });
-    expect(screen.getByText("Participant view", { exact: true })).toBeVisible();
-    expect(screen.getByText("Participant view", { exact: true }).closest("details")).toBeNull();
-    expect(screen.queryByText("Facilitator view", { exact: true })).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "View" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Facilitator" })).not.toBeInTheDocument();
     app.queries.clear();
   });
 
@@ -417,7 +350,7 @@ describe("authorized retrospective workspace", () => {
     expect(trigger).toHaveAttribute("aria-expanded", "true");
     await user.type(input, "  A focused retrospective  ");
     app.zeroRows();
-    await user.click(screen.getByRole("button", { name: "Create retrospective" }));
+    await user.click(screen.getByRole("button", { name: "Create" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("This change wasn’t saved");
     expect(input).toHaveValue("  A focused retrospective  ");
     await user.click(screen.getByRole("button", { name: "Cancel" }));
@@ -434,7 +367,7 @@ describe("authorized retrospective workspace", () => {
     const trigger = await screen.findByRole("button", { name: "New retrospective" });
     await user.click(trigger);
     await user.type(screen.getByLabelText("Retrospective name"), "  Weekly reflection  ");
-    await user.click(screen.getByRole("button", { name: "Create retrospective" }));
+    await user.click(screen.getByRole("button", { name: "Create" }));
     await waitFor(() =>
       expect(screen.queryByLabelText("Retrospective name")).not.toBeInTheDocument(),
     );

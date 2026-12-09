@@ -52,28 +52,21 @@ test("participants browse; trusted facilitators manage questions and permanently
     await seed(context, manager);
     await seed(readerContext, participant);
     await page.goto("/workspace");
-    const view = page.locator(".view-menu > summary");
-    await expect(view).toHaveText("Participant view");
-    await view.click();
-    const facilitatorView = page.getByRole("link", { name: "Facilitator view", exact: true });
-    await facilitatorView.hover();
-    await page.mouse.down();
-    try {
-      // Even an outside focus target during a pointer press must not hide
-      // the link before mouse-up can dispatch its navigation click.
-      await page.getByRole("main").evaluate((element) => {
-        if (element instanceof HTMLElement) element.focus({ preventScroll: true });
-      });
-      await expect(facilitatorView).toBeVisible();
-    } finally {
-      await page.mouse.up();
-    }
+    const view = page.getByRole("navigation", { name: "View" });
+    await expect(view.getByRole("link", { name: "Participant", exact: true })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    await view.getByRole("link", { name: "Facilitator", exact: true }).click();
     await expect(page).toHaveURL(/\/facilitate$/);
-    await expect(view).toHaveText("Facilitator view");
+    await expect(view.getByRole("link", { name: "Facilitator", exact: true })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
     const name = `Team reflection ${randomUUID()}`;
     await page.getByRole("button", { name: "New retrospective", exact: true }).click();
     await page.getByLabel("Retrospective name", { exact: true }).fill(name);
-    await page.getByRole("button", { name: "Create retrospective", exact: true }).click();
+    await page.getByRole("button", { name: "Create", exact: true }).click();
     await page.getByRole("link", { name: new RegExp(name) }).click();
     await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
     await page.getByRole("button", { name: "Rename session", exact: true }).click();
@@ -204,7 +197,7 @@ test("participants browse; trusted facilitators manage questions and permanently
     const emptyName = `Empty reflection ${randomUUID()}`;
     await page.getByRole("button", { name: "New retrospective", exact: true }).click();
     await page.getByLabel("Retrospective name", { exact: true }).fill(emptyName);
-    await page.getByRole("button", { name: "Create retrospective", exact: true }).click();
+    await page.getByRole("button", { name: "Create", exact: true }).click();
     await page.getByRole("link", { name: new RegExp(emptyName) }).click();
     await page.getByRole("button", { name: "Delete session", exact: true }).click();
     await page
