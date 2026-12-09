@@ -359,22 +359,16 @@ describe("authorized retrospective workspace", () => {
     app.queries.clear();
   });
 
-  it("puts active retrospectives first and reveals ended ones on request", async () => {
+  it("lists active retrospectives first, then past ones, as summary cards", async () => {
     const app = setup(false, "/workspace", false, true);
-    const user = userEvent.setup();
     const active = await screen.findByRole("list", { name: "Active retrospectives" });
-    expect(within(active).getByRole("link", { name: /October retrospective/ })).toBeVisible();
-    expect(screen.getByRole("link", { name: /September retrospective/ })).not.toBeVisible();
+    const card = within(active).getByRole("link", { name: /October retrospective/ });
+    expect(card).toBeVisible();
+    for (const stat of ["People", "Answers", "Likes", "Improvements"])
+      expect(within(card).getByText(stat)).toBeInTheDocument();
+    const past = screen.getByRole("list", { name: "Ended retrospectives" });
+    expect(within(past).getByRole("link", { name: /September retrospective/ })).toBeVisible();
     expect(screen.queryByRole("button", { name: "New retrospective" })).not.toBeInTheDocument();
-    const endedToggle = screen.getByText("Ended retrospectives", { exact: true });
-    expect(endedToggle.closest("summary")?.querySelector("svg.disclosure-chevron")).toHaveAttribute(
-      "aria-hidden",
-      "true",
-    );
-    await user.click(endedToggle);
-    expect(screen.getByRole("link", { name: /September retrospective/ })).toBeVisible();
-    await user.click(screen.getByText("Ended retrospectives", { exact: true }));
-    expect(screen.getByRole("link", { name: /September retrospective/ })).not.toBeVisible();
     app.queries.clear();
   });
 
