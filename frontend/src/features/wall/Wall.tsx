@@ -1,11 +1,11 @@
 import { Link } from "@tanstack/react-router";
 import { useLayoutEffect, useState } from "react";
-import { IconButton } from "../../components/IconButton";
+import { ActionIcon, IconButton } from "../../components/IconButton";
 import { ParticipantAvatar } from "../../components/ParticipantAvatar";
 import { useAuth } from "../../lib/auth";
 import { readFailed, useRetroQuery } from "../../lib/retro-api";
 import { homePath } from "../../lib/view";
-import { Votes } from "../answers/Answers";
+
 import {
   type AnswersResult,
   addAnswer,
@@ -16,9 +16,9 @@ import {
 } from "../answers/api";
 import type { Question } from "../sessions/api";
 import { useChange } from "../sessions/controls";
-import { BoardSwitch } from "./BoardSwitch";
 import { CardInput } from "./CardInput";
 import { ImprovementsWall } from "./ImprovementsWall";
+import { Votes } from "./Votes";
 
 const improvementsTab = "improvements";
 
@@ -62,23 +62,29 @@ export function Wall({
     <div className="wall" style={{ top }}>
       <header className="wall-top">
         <div className="wall-title">
-          <Link className="canvas-back" to={homePath(facilitator)} aria-label="All retrospectives">
-            ←
-          </Link>
-          <h1 id="session-title" tabIndex={-1}>
-            {name}
-          </h1>
-          <span className={`session-status ${ended ? "ended" : ""}`}>
-            {ended ? "Ended" : "Active"}
-          </span>
-          <span className="wall-title-end">
-            {facilitator && (
-              <Link className="canvas-edit" to="/facilitate/$sessionId" params={{ sessionId }}>
-                Edit questions
-              </Link>
-            )}
-            <BoardSwitch />
-          </span>
+          <div className="wall-heading">
+            <Link className="wall-crumb" to={homePath(facilitator)}>
+              Retrospectives
+            </Link>
+            <div className="wall-name">
+              <h1 id="session-title" tabIndex={-1}>
+                {name}
+              </h1>
+              <span className={`session-state ${ended ? "ended" : ""}`}>
+                {ended ? "Ended" : "Active"}
+              </span>
+            </div>
+          </div>
+          {facilitator && (
+            <Link
+              className="secondary-button wall-edit"
+              to="/facilitate/$sessionId"
+              params={{ sessionId }}
+            >
+              <ActionIcon name="edit" />
+              Edit retro
+            </Link>
+          )}
         </div>
         <div className="wall-tabs" role="tablist" aria-label="Questions">
           {questions.map((question, index) => (
@@ -296,7 +302,8 @@ function WallCard({
       )}
       {!editing && (
         <div className="wall-card-foot">
-          <Votes answer={answer} me={me} canVote={!locked} />
+          {/* You can like other people’s cards, not your own. */}
+          <Votes answer={answer} me={me} canVote={!locked && !mine} />
           {mine && !locked && (
             <span className="wall-card-actions">
               <IconButton label="Edit card" icon="edit" onClick={() => setEditing(true)} />

@@ -685,3 +685,10 @@ own improvements while the retro is active; each one records its author
 any of them, and can add after the end. Older items have no author and show
 under "Facilitator". On the wall board the tab groups improvements by person,
 with the same bottom input as the questions.
+
+## The wall is the only board (Rui, 2026-12-09)
+
+The sticky-note canvas is gone; every retro opens on the wall. Its header is a
+quiet "← Retrospectives" link, the retro's name with an Active/Ended dot, and
+"Edit retro" on the right for facilitators. You can like other people's cards,
+not your own.

@@ -1645,14 +1645,7 @@ dialog .dialog-description {
 .question-draft-hint {
   margin-top: 0.75rem;
 }
-.answers-section {
-  margin-top: 1.75rem;
-}
-.answers-section > h3 {
-  margin-bottom: 0.6rem;
-  font-size: 1rem;
-  font-weight: 500;
-}
+
 .answer-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
@@ -2363,34 +2356,6 @@ dialog .dialog-description {
   padding-block: 0.5rem;
 }
 
-/* Shared answer board: one sticky note per person for the question. */
-.shared-board {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
-  gap: 1.25rem;
-  margin-block: 1.25rem;
-  padding: 1.25rem;
-  border: 1px solid hsl(var(--border));
-  border-radius: 8px;
-  background-color: hsl(var(--muted) / 0.25);
-  background-image: radial-gradient(hsl(var(--border)) 1px, transparent 1px);
-  background-size: 18px 18px;
-}
-.shared-card {
-  gap: 0.5rem;
-  min-height: 12rem;
-}
-.shared-card:hover {
-  transform: none;
-}
-.shared-card.mine {
-  outline: 2px solid hsl(var(--note) / 0.7);
-  outline-offset: 2px;
-}
-.shared-card .answer-text {
-  margin: 0;
-  line-height: 1.5;
-}
 .shared-card-input {
   flex: 1;
   min-height: 8rem;
@@ -2416,47 +2381,6 @@ dialog .dialog-description {
   color: hsl(var(--foreground) / 0.6);
 }
 
-/* Participant board: the whole retro on one zoomable canvas below the header. */
-.retro-canvas {
-  position: fixed;
-  inset: 0;
-  z-index: 5;
-  background: hsl(var(--background));
-}
-.retro-canvas-viewport {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  cursor: grab;
-  touch-action: none;
-  user-select: none;
-  background-image: radial-gradient(hsl(var(--border)) 1px, transparent 1px);
-}
-.retro-canvas-viewport.panning {
-  cursor: grabbing;
-}
-.retro-canvas-world {
-  position: absolute;
-  top: 0;
-  left: 0;
-  display: flex;
-  align-items: flex-start;
-  gap: 4rem;
-  transform-origin: 0 0;
-  width: max-content;
-}
-.board-section {
-  width: calc(3 * 15rem + 2 * 1.25rem + 3rem);
-  padding: 1.5rem;
-  border: 1px solid hsl(var(--border));
-  border-radius: 12px;
-  background: hsl(var(--card) / 0.85);
-  box-shadow: 0 8px 24px hsl(var(--backdrop) / 0.25);
-  cursor: default;
-}
-.board-section.empty {
-  width: 28rem;
-}
 .board-section-header {
   display: grid;
   gap: 0.35rem;
@@ -2477,118 +2401,15 @@ dialog .dialog-description {
   text-transform: uppercase;
   color: hsl(var(--muted-foreground));
 }
-.board-section .answers-section {
-  margin: 0;
-}
-.board-section .shared-board {
-  grid-template-columns: repeat(3, 15rem);
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-}
-.canvas-title,
-.canvas-zoom {
-  position: absolute;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin: 0;
-  padding: 0.35rem;
-  border: 1px solid hsl(var(--border));
-  border-radius: 10px;
-  background: hsl(var(--card));
-  box-shadow: 0 4px 16px hsl(var(--backdrop) / 0.3);
-  z-index: 2;
-}
-.canvas-title {
-  top: 1rem;
-  left: 1rem;
-  padding-right: 0.75rem;
-}
-.canvas-title h1 {
-  margin: 0;
-  font-size: 0.95rem;
-  font-weight: 600;
-}
-.canvas-back {
-  display: grid;
-  place-items: center;
-  width: 2rem;
-  height: 2rem;
-  border-radius: 6px;
-  color: hsl(var(--muted-foreground));
-}
-.canvas-back:hover {
-  background: hsl(var(--accent));
-  color: hsl(var(--foreground));
-}
-.canvas-zoom {
-  right: 1rem;
-  bottom: 1rem;
-  gap: 0.15rem;
-}
-.canvas-zoom button {
-  min-width: 2rem;
-  height: 2rem;
-  padding: 0 0.5rem;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: hsl(var(--foreground));
-  font: inherit;
-  font-size: 0.85rem;
-  cursor: pointer;
-}
-.canvas-zoom button:hover {
-  background: hsl(var(--accent));
-}
-.canvas-zoom-level {
-  min-width: 3.5rem;
-  font-variant-numeric: tabular-nums;
-}
 
-/* Post-its: classic yellow notes with a slight tilt; the avatar still shows who wrote it. */
-.shared-card {
-  --note: var(--sticky);
-  border-color: hsl(var(--sticky) / 0.6);
-  border-radius: 2px;
-  background: hsl(var(--sticky));
-  color: hsl(var(--sticky-foreground));
-  box-shadow:
-    0 1px 1px hsl(var(--backdrop) / 0.25),
-    0 10px 18px -6px hsl(var(--backdrop) / 0.45);
-}
-.shared-board > .shared-card:nth-child(3n + 1) {
-  rotate: -0.8deg;
-}
-.shared-board > .shared-card:nth-child(3n + 2) {
-  rotate: 0.6deg;
-}
-.shared-board > .shared-card:nth-child(3n) {
-  rotate: -0.3deg;
-}
-.shared-card .card-author-name,
-.shared-card .card-byline,
 .shared-card-status {
   color: hsl(var(--sticky-foreground) / 0.7);
 }
-.shared-card.mine {
-  outline-color: hsl(var(--primary));
-}
+
 .shared-card-input::placeholder {
   color: hsl(var(--sticky-foreground) / 0.45);
 }
-.sticky-answer {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 0.4rem;
-}
-.sticky-answer + .sticky-answer {
-  border-top: 1px dashed hsl(var(--sticky-foreground) / 0.25);
-  padding-top: 0.5rem;
-}
+
 .card-votes {
   display: flex;
   align-items: center;
@@ -2657,83 +2478,10 @@ dialog .dialog-description {
   border-top: 1px solid hsl(var(--border));
 }
 
-/* Zoom controls and shortcut hints share the bottom-right corner. */
-.canvas-corner {
-  position: absolute;
-  right: 1rem;
-  bottom: 1rem;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-}
-.canvas-corner .canvas-zoom {
-  position: static;
-}
-.canvas-hints {
-  display: flex;
-  gap: 1rem;
-  margin: 0;
-  padding: 0.5rem 0.85rem;
-  border: 1px solid hsl(var(--border));
-  border-radius: 10px;
-  background: hsl(var(--card));
-  color: hsl(var(--muted-foreground));
-  font-size: 0.75rem;
-  box-shadow: 0 4px 16px hsl(var(--backdrop) / 0.3);
-}
-.canvas-hints kbd {
-  padding: 0.05rem 0.35rem;
-  border: 1px solid hsl(var(--border));
-  border-radius: 4px;
-  background: hsl(var(--muted));
-  color: hsl(var(--foreground));
-  font: inherit;
-  font-size: 0.7rem;
-}
-@media (max-width: 760px) {
-  .canvas-hints {
-    display: none;
-  }
-}
-
-/* Post-it curl: the bottom-right corner lifts off the board. */
-.shared-card {
-  position: relative;
-  min-height: 11rem;
-  user-select: text;
-  border-bottom-right-radius: 48px 10px;
-  background-image: linear-gradient(
-    315deg,
-    color-mix(in srgb, hsl(var(--sticky)) 78%, hsl(var(--sticky-foreground))) 0,
-    hsl(var(--sticky)) 14%
-  );
-  box-shadow:
-    0 1px 1px hsl(var(--backdrop) / 0.25),
-    6px 12px 14px -8px hsl(var(--backdrop) / 0.6);
-}
 .shared-card-input {
   flex: none;
   min-height: 4.5rem;
   overflow: hidden;
-}
-
-/* Avatars on post-its: dark circles with light letters, never yellow or orange. */
-.shared-card .participant-avatar {
-  background: color-mix(in srgb, hsl(var(--chart-2)) 60%, hsl(var(--sticky-foreground)));
-  color: hsl(var(--foreground));
-}
-.shared-card .participant-avatar.tone-1 {
-  background: color-mix(in srgb, hsl(var(--chart-5)) 60%, hsl(var(--sticky-foreground)));
-}
-.shared-card .participant-avatar.tone-2 {
-  background: color-mix(in srgb, hsl(var(--chart-1)) 60%, hsl(var(--sticky-foreground)));
-}
-.shared-card .participant-avatar.tone-3 {
-  background: color-mix(in srgb, hsl(var(--chart-4)) 60%, hsl(var(--sticky-foreground)));
-}
-.shared-card .participant-avatar.tone-4 {
-  background: color-mix(in srgb, hsl(var(--chart-1)) 35%, hsl(var(--sticky-foreground)));
 }
 
 /* Thumbs-up: a real icon, and a small pop when you vote. */
@@ -2824,14 +2572,7 @@ dialog .dialog-description {
   padding: 0.3rem 0.7rem;
   font-size: 0.8rem;
 }
-.retro-canvas-viewport.panning,
-.retro-canvas-viewport.panning * {
-  cursor: grabbing;
-  user-select: none;
-}
-.shared-card {
-  cursor: grab;
-}
+
 .move-improvement > summary {
   min-height: 30px;
   padding: 0.25rem 0.6rem;
@@ -2859,12 +2600,7 @@ dialog .dialog-description {
 .todo-item.moved {
   color: hsl(var(--muted-foreground));
 }
-.todo-moved-mark {
-  display: grid;
-  place-items: center;
-  width: 1.1rem;
-  flex-shrink: 0;
-}
+
 .todo-text {
   flex: 1;
   line-height: 1.45;
@@ -2874,17 +2610,6 @@ dialog .dialog-description {
   color: hsl(var(--primary));
   text-decoration: underline;
   text-underline-offset: 2px;
-}
-.canvas-edit {
-  margin-left: 0.25rem;
-  padding: 0.3rem 0.6rem;
-  border-radius: 6px;
-  color: hsl(var(--muted-foreground));
-  font-size: 0.8rem;
-}
-.canvas-edit:hover {
-  background: hsl(var(--accent));
-  color: hsl(var(--foreground));
 }
 
 /* Retro setup (new and edit): one column, three sections, Save at the end. */
@@ -3246,10 +2971,7 @@ dialog .dialog-description {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.wall-group-count {
-  color: hsl(var(--muted-foreground));
-  font-size: 0.75rem;
-}
+
 .wall-card {
   display: grid;
   gap: 0.5rem;
@@ -3504,4 +3226,52 @@ dialog .dialog-description {
 }
 .wall-group.mine .wall-card {
   background: hsl(var(--foreground) / 0.05);
+}
+
+/* Wall title: a quiet way back, the retro's name, its state, Edit on the right. */
+.wall-title {
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.wall-heading {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+}
+.wall-crumb {
+  justify-self: start;
+  color: hsl(var(--muted-foreground));
+  font-size: 0.8rem;
+}
+.wall-crumb::before {
+  content: "← ";
+}
+.wall-crumb:hover {
+  color: hsl(var(--foreground));
+}
+.wall-name {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.wall-name h1 {
+  overflow: hidden;
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wall-name .session-state {
+  flex-shrink: 0;
+  font-size: 0.8rem;
+}
+.wall-edit {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.4rem;
 }

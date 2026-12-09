@@ -5,7 +5,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../../lib/auth";
 import { AuthStore } from "../../lib/auth-store";
 import { createQueryClient } from "../../lib/query-client";
@@ -31,8 +31,6 @@ const reflectionQuestions: [Question, Question, Question] = [
     createdAt: "2026-10-03T00:00:00Z",
   },
 ];
-/** Board tests below pick the canvas unless a test asks for the wall. */
-let board: "canvas" | "wall" = "canvas";
 function setup(
   facilitator: boolean,
   path: string,
@@ -46,7 +44,6 @@ function setup(
   // Each test starts with only the view it asks for remembered.
   localStorage.removeItem("retro:view");
   if (rememberedView) localStorage.setItem("retro:view", rememberedView);
-  localStorage.setItem("retro:board", board);
   const client = createNhostClient({ storage: new MemoryStorage(), configure: [] });
   const session: Session = {
     accessToken: `e30.${btoa(JSON.stringify({ sub: "test", exp: Date.now() / 1000 + 900 }))}.test`,
@@ -433,10 +430,11 @@ describe("authorized retrospective workspace", () => {
         "aria-current",
       ),
     );
-    // The logo and the board's back arrow both lead to the facilitator list.
-    for (const link of screen.getAllByRole("link", { name: "All retrospectives" }))
+    // The logo and the board's way back both lead to the facilitator list.
+    for (const link of screen.getAllByRole("link", {
+      name: /^(All retrospectives|Retrospectives)$/,
+    }))
       expect(link).toHaveAttribute("href", "/facilitate");
-    expect(screen.queryByRole("link", { name: "Retrospectives" })).toBeNull();
     app.queries.clear();
   });
 
@@ -543,18 +541,6 @@ describe("authorized retrospective workspace", () => {
     );
   });
 
-  it("shows improvements to participants as a read-only to-do list", async () => {
-    const app = setup(false, `/sessions/${sessionId}`, false, false, undefined, true);
-    const improvements = await screen.findByRole("region", { name: "What can we do to improve?" });
-    const item = await within(improvements).findByRole("checkbox", {
-      name: "Publish release notes",
-    });
-    expect(item).not.toBeChecked();
-    expect(item).toBeDisabled();
-    expect(within(improvements).queryByLabelText("Add an improvement")).toBeNull();
-    expect(app.roles.every((role) => role === "user")).toBe(true);
-    app.queries.clear();
-  });
   it("warns that ending shares cards and outcomes with enrolled participants", async () => {
     const app = setup(true, `/facilitate/${sessionId}`);
     const user = userEvent.setup();
@@ -622,12 +608,14 @@ describe("authorized retrospective workspace", () => {
   });
   it("shows a moved improvement as inactive with the retro it went to", async () => {
     const app = setup(true, `/sessions/${sessionId}`, false, false, undefined, true);
-    const improvements = await screen.findByRole("region", { name: "What can we do to improve?" });
-    const list = await within(improvements).findByRole("list", { name: "Improvements" });
-    const moved = within(list).getByText("Fix flaky deploys").closest("li");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("tab", { name: "What can we do to improve?" }));
+    const improvements = await screen.findByRole("region", { name: "Facilitator’s improvements" });
+    const moved = within(improvements).getByText("Fix flaky deploys").closest("article");
     if (!moved) throw new Error("Missing moved item");
     expect(within(moved).queryByRole("checkbox")).toBeNull();
     expect(within(moved).queryByText("Move to…")).toBeNull();
+    expect(within(moved).queryByRole("button", { name: "Edit improvement" })).toBeNull();
     expect(
       await within(moved).findByRole("link", { name: "November retrospective" }),
     ).toHaveAttribute("href", "/sessions/44444444-4444-4444-8444-444444444444");
@@ -636,7 +624,8 @@ describe("authorized retrospective workspace", () => {
   it("moves an unfinished improvement to another open retro", async () => {
     const app = setup(true, `/sessions/${sessionId}`, false, false, undefined, true);
     const user = userEvent.setup();
-    const improvements = await screen.findByRole("region", { name: "What can we do to improve?" });
+    await user.click(await screen.findByRole("tab", { name: "What can we do to improve?" }));
+    const improvements = await screen.findByRole("region", { name: "Facilitator’s improvements" });
     await user.click(
       await within(improvements).findByLabelText("Move to another retro: Publish release notes"),
     );
@@ -655,16 +644,17 @@ describe("authorized retrospective workspace", () => {
   it("lets facilitators add, tick and bring over improvements on the board", async () => {
     const app = setup(true, `/sessions/${sessionId}`, false, false, undefined, true);
     const user = userEvent.setup();
-    const improvements = await screen.findByRole("region", { name: "What can we do to improve?" });
-    await user.click(
-      await within(improvements).findByRole("checkbox", { name: "Publish release notes" }),
+    await user.click(await screen.findByRole("tab", { name: "What can we do to improve?" }));
+    const improvements = await screen.findByRole("region", { name: "Facilitator’s improvements" });
+    const notes = within(improvements).getByText("Publish release notes").closest("article");
+    if (!notes) throw new Error("Missing improvement");
+    await user.click(within(notes).getByRole("checkbox", { name: "Done" }));
+    await user.type(
+      screen.getByRole("textbox", { name: "Add an improvement" }),
+      "Ship smaller PRs{Enter}",
     );
-    await user.type(within(improvements).getByLabelText("Add an improvement"), "Ship smaller PRs");
-    await user.click(within(improvements).getByRole("button", { name: "Add" }));
     await user.click(
-      (
-        await within(improvements).findAllByRole("button", { name: "Bring over" })
-      )[0] as HTMLElement,
+      (await screen.findAllByRole("button", { name: "Bring over" }))[0] as HTMLElement,
     );
     await waitFor(() =>
       expect(app.requests.some((r) => r.query.includes("mutation BringOverImprovement"))).toBe(
@@ -977,58 +967,6 @@ describe("authorized retrospective workspace", () => {
 
 describe("participant board", () => {
   const yourCard = async () => (await screen.findAllByRole("article", { name: "Your card" }))[0];
-  it("puts every question on one board, each with your card and everyone else's", async () => {
-    const app = setup(false, `/sessions/${sessionId}`, true, false, reflectionQuestions);
-    for (const question of reflectionQuestions)
-      expect(await screen.findByRole("heading", { name: question.text, level: 2 })).toBeVisible();
-    expect(screen.getByRole("heading", { name: "October retrospective", level: 1 })).toBeVisible();
-    await waitFor(() =>
-      expect(screen.getAllByRole("textbox", { name: "Your answer" })).toHaveLength(3),
-    );
-    expect(screen.getAllByRole("textbox", { name: "Your answer" })[0]).toHaveValue("A saved card");
-    expect(
-      new Set(
-        app.requests
-          .filter((r) => r.query.includes("query QuestionAnswers"))
-          .map((r) => r.variables.questionId),
-      ),
-    ).toEqual(new Set(reflectionQuestions.map((q) => q.id)));
-    expect(app.roles.every((role) => role === "user")).toBe(true);
-    app.queries.clear();
-  });
-
-  it("saves what you type in a question's card", async () => {
-    const app = setup(false, `/sessions/${sessionId}`, false, false, reflectionQuestions);
-    const user = userEvent.setup();
-    await yourCard();
-    const second = await within(
-      screen.getByRole("region", { name: "What got in the way?" }),
-    ).findByRole("textbox", { name: "Your answer" });
-    await user.type(second, "Too many meetings");
-    await user.tab();
-    await waitFor(() =>
-      expect(
-        app.requests.filter((r) => r.query.includes("mutation AddAnswer")).map((r) => r.variables),
-      ).toEqual([{ questionId: reflectionQuestions[1].id, text: "Too many meetings" }]),
-    );
-    app.queries.clear();
-  });
-
-  it("zooms with the buttons and fits everything again", async () => {
-    const app = setup(false, `/sessions/${sessionId}`, false, false, reflectionQuestions);
-    const user = userEvent.setup();
-    await yourCard();
-    const zoom = screen.getByRole("group", { name: "Zoom" });
-    const level = within(zoom).getByTitle("Fit all");
-    expect(level).toHaveTextContent("100%");
-    await user.click(within(zoom).getByRole("button", { name: "Zoom in" }));
-    expect(level).toHaveTextContent("125%");
-    await user.click(within(zoom).getByRole("button", { name: "Zoom out" }));
-    await user.click(within(zoom).getByRole("button", { name: "Zoom out" }));
-    expect(level).toHaveTextContent("80%");
-    app.queries.clear();
-  });
-
   it("locks your cards when the retrospective ends", async () => {
     const app = setup(false, `/sessions/${sessionId}`, true, false, reflectionQuestions);
     await yourCard();
@@ -1067,13 +1005,6 @@ describe("participant board", () => {
 });
 
 describe("wall board", () => {
-  beforeEach(() => {
-    board = "wall";
-  });
-  afterEach(() => {
-    board = "canvas";
-  });
-
   it("shows a tab per question, groups cards by person, and adds cards from the bottom input", async () => {
     const app = setup(false, `/sessions/${sessionId}`, true, false, reflectionQuestions);
     const user = userEvent.setup();
@@ -1107,6 +1038,7 @@ describe("wall board", () => {
     const app = setup(false, `/sessions/${sessionId}`, true);
     const user = userEvent.setup();
     const card = await screen.findByRole("article", { name: "Your card" });
+    expect(within(card).queryByRole("button", { name: /Vote/ })).toBeNull();
     await user.click(within(card).getByRole("button", { name: "Edit card" }));
     const edit = within(card).getByRole("textbox", { name: "Edit your card" });
     expect(edit).toHaveFocus();
@@ -1158,16 +1090,6 @@ describe("wall board", () => {
         app.requests.find((r) => r.query.includes("mutation SetImprovementDone"))?.variables,
       ).toEqual({ id: "improvement", done: true }),
     );
-    app.queries.clear();
-  });
-
-  it("switches back to the canvas board and remembers it", async () => {
-    const app = setup(false, `/sessions/${sessionId}`, true);
-    const user = userEvent.setup();
-    const switcher = await screen.findByRole("group", { name: "Board style" });
-    await user.click(within(switcher).getByRole("button", { name: "Canvas" }));
-    expect(await screen.findByRole("group", { name: "Zoom" })).toBeVisible();
-    expect(localStorage.getItem("retro:board")).toBe("canvas");
     app.queries.clear();
   });
 });
