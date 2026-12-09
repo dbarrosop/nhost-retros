@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../../lib/auth";
 import { readFailed, useRetroQuery } from "../../lib/retro-api";
-import { personTone } from "../board/AnswerCard";
 import { CardAuthor } from "../board/CardAuthor";
 import { useChange } from "../sessions/controls";
 import {
   type AnswersResult,
   addAnswer,
+  addVote,
   answersQuery,
   deleteAnswer,
   editAnswer,
+  removeVote,
   type SharedAnswer,
 } from "./api";
 
@@ -56,18 +57,13 @@ export function Answers({
           <MyCard
             key={me.id}
             questionId={questionId}
-            userId={me.id}
             name={people.get(me.id)?.name ?? "You"}
             answers={people.get(me.id)?.answers ?? []}
             locked={locked}
           />
         )}
         {others.map(([id, person], index) => (
-          <article
-            key={id}
-            className={`board-card shared-card ${personTone(id === "unknown" ? undefined : id)}`}
-            aria-label={`${person.name}’s card`}
-          >
+          <article key={id} className="board-card shared-card" aria-label={`${person.name}’s card`}>
             <div className="card-byline">
               <CardAuthor number={index + 2} name={person.name} email={person.email} />
               <span className="card-author-name" aria-hidden="true">
@@ -75,9 +71,10 @@ export function Answers({
               </span>
             </div>
             {person.answers.map((answer) => (
-              <p key={answer.id} className="answer-text">
-                {answer.text}
-              </p>
+              <div key={answer.id} className="sticky-answer">
+                <p className="answer-text">{answer.text}</p>
+                <Votes answer={answer} me={me?.id} canVote={!locked} />
+              </div>
             ))}
           </article>
         ))}
@@ -91,19 +88,17 @@ export function Answers({
 
 function MyCard({
   questionId,
-  userId,
   name,
   answers,
   locked,
 }: {
   questionId: string;
-  userId: string;
   name: string;
   answers: SharedAnswer[];
   locked: boolean;
 }) {
   return (
-    <article className={`board-card shared-card mine ${personTone(userId)}`} aria-label="Your card">
+    <article className="board-card shared-card mine" aria-label="Your card">
       <div className="card-byline">
         <CardAuthor number={1} name={name} />
         <span className="card-author-name" aria-hidden="true">
@@ -117,12 +112,10 @@ function MyCard({
             No answer.
           </p>
         ) : (
-          <CardText
-            key={index === 0 ? "first" : answer?.id}
-            questionId={questionId}
-            answer={answer}
-            locked={locked}
-          />
+          <div key={index === 0 ? "first" : answer?.id} className="sticky-answer">
+            <CardText questionId={questionId} answer={answer} locked={locked} />
+            {answer && <Votes answer={answer} />}
+          </div>
         ),
       )}
     </article>
@@ -245,3 +238,75 @@ function CardText({
     </>
   );
 }
+
+/** Thumbs-up with the count; the names show on hover and to screen readers. */
+function Votes({
+  answer,
+  me,
+  canVote = false,
+}: {
+  answer: SharedAnswer;
+  me?: string;
+  canVote?: boolean;
+}) {
+  const change = useChange("user");
+  const votes = answer.votes ?? [];
+  const mine = !!me && votes.some((vote) => vote.userId === me);
+  const names = votes.map((vote) => vote.voter?.displayName || vote.voter?.email || "Someone");
+  const who = names.length ? `Voted by ${names.join(", ")}` : "No votes yet";
+  if (!canVote && votes.length === 0) return null;
+  return (
+    <div className="card-votes">
+      {canVote && me ? (
+        <button
+          type="button"
+          className="vote-button"
+          aria-pressed={mine}
+          aria-label={`${mine ? "Remove your vote" : "Vote"}. ${who}`}
+          title={who}
+          disabled={change.isPending}
+          onClick={() =>
+            void change
+              .mutateAsync(
+                mine
+                  ? {
+                      query: removeVote,
+                      variables: { answerId: answer.id, userId: me },
+                      field: "deleteRetroAnswerVotes",
+                    }
+                  : {
+                      query: addVote,
+                      variables: { answerId: answer.id },
+                      field: "insertRetroAnswerVotes",
+                    },
+              )
+              .catch(() => {})
+          }
+        >
+          <span aria-hidden="true">👍</span>
+          <span aria-hidden="true">{votes.length}</span>
+        </button>
+      ) : (
+        <span className="vote-count" title={who}>
+          <span aria-hidden="true">👍 {votes.length}</span>
+          <span className="sr-only">{who}</span>
+        </span>
+      )}
+      <span className="voter-avatars" aria-hidden="true">
+        {names.slice(0, 5).map((name, index) => (
+          <span key={votes[index]?.userId} className="voter-avatar" title={name}>
+            {initials(name)}
+          </span>
+        ))}
+        {names.length > 5 && <span className="voter-avatar more">+{names.length - 5}</span>}
+      </span>
+    </div>
+  );
+}
+const initials = (name: string) =>
+  name
+    .split(/[\s@.]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join("");

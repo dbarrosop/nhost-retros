@@ -309,10 +309,12 @@ using the ordinary participant route to answer.
 
 User-role session/question reads and all answer reads/writes require live
 session membership in addition to account eligibility. Current participants
-can read every card and its author in their session while it is active, so the
-answering view is one shared board. Writes stay owner-only. After ending, they
-can also read every theme, grouping assignment, follow-up and owner in that
-session; the app exposes a read-only board and follow-up summary. Removal preserves responses
+can read every card, its author, its votes and voters, and every follow-up
+(task) and owner in their session while it is active, so the answering view is
+one shared board. Card writes stay owner-only; votes are one per person per card,
+never on your own card and never after ending (`retro_answer_votes`, guarded by a
+trigger as well as permissions). After ending, they can also read every theme and
+grouping assignment in that session; the app exposes a read-only board and follow-up summary. Removal preserves responses
 and grouping but revokes participant access, including with existing JWTs. Answer
 triggers lock membership rows so stale concurrent writes fail if removal commits
 first. Membership can change after ending, but content remains permanently frozen.

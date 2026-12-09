@@ -3,14 +3,16 @@ import { useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { DisclosureChevron } from "../../components/DisclosureChevron";
 import { useDrafts } from "../../lib/drafts";
-import { type AppRole, readFailed } from "../../lib/retro-api";
+import { type AppRole, changeFailed, readFailed, useRetroApi } from "../../lib/retro-api";
+import { addQuestion } from "../questions/api";
 import { type RetroSession, useSessions } from "./api";
 import { TextForm, useChange } from "./controls";
-import { createSession } from "./facilitator-api";
+import { createSession, templateQuestions } from "./facilitator-api";
 
 export function Sessions({ role }: { role: AppRole }) {
   const sessions = useSessions(role);
   const change = useChange(role);
+  const api = useRetroApi(role);
   const drafts = useDrafts();
   const [creating, setCreating] = useState(() => drafts?.has("Session name") ?? false);
   const createButton = useRef<HTMLButtonElement>(null);
@@ -53,11 +55,18 @@ export function Sessions({ role }: { role: AppRole }) {
                 inline
                 onCancel={finishCreate}
                 onSave={async (name) => {
-                  await change.mutateAsync({
-                    query: createSession,
-                    variables: { name },
-                    field: "insertRetroSessions",
-                  });
+                  const created = await api.request<{
+                    insertRetroSessions: { affected_rows: number; returning: { id: string }[] };
+                  }>(createSession, { name });
+                  const sessionId = created.insertRetroSessions.returning[0]?.id;
+                  if (!sessionId) throw new Error(changeFailed);
+                  // One at a time, so they keep the template's order.
+                  for (const text of templateQuestions)
+                    await change.mutateAsync({
+                      query: addQuestion,
+                      variables: { sessionId, text },
+                      field: "insertRetroQuestions",
+                    });
                   finishCreate();
                 }}
               />

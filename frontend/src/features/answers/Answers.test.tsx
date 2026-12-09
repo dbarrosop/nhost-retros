@@ -44,6 +44,31 @@ function setup(initial: SharedAnswer[]) {
         role: (options.headers as Record<string, string>)["x-hasura-role"],
       });
       if (!body.query.includes("mutation")) return Response.json({ data: { retroAnswers: cards } });
+      if (body.query.includes("AddVote") || body.query.includes("RemoveVote")) {
+        const add = body.query.includes("AddVote");
+        cards = cards.map((c) =>
+          c.id === body.variables.answerId
+            ? {
+                ...c,
+                votes: add
+                  ? [
+                      ...(c.votes ?? []),
+                      {
+                        userId: "alice",
+                        voter: c.author && {
+                          id: "alice",
+                          displayName: "Alice Doe",
+                          email: "alice@acme.local",
+                        },
+                      },
+                    ]
+                  : (c.votes ?? []).filter((v) => v.userId !== "alice"),
+              }
+            : c,
+        );
+        const field = add ? "insertRetroAnswerVotes" : "deleteRetroAnswerVotes";
+        return Response.json({ data: { [field]: { affected_rows: 1 } } });
+      }
       const field = body.query.includes("AddAnswer")
         ? "insertRetroAnswers"
         : body.query.includes("EditAnswer")
@@ -124,6 +149,31 @@ describe("shared answer board", () => {
     expect(
       within(screen.getByRole("article", { name: "Your card" })).getByText("No answer."),
     ).toBeVisible();
+    app.queries.clear();
+  });
+
+  it("votes on other people's cards, shows who voted, and never on your own", async () => {
+    const bobCard = {
+      ...card("b1", "Faster builds", "bob", "Bob Ray"),
+      votes: [{ userId: "cy", voter: { id: "cy", displayName: "Cy Lin", email: "cy@acme.local" } }],
+    };
+    const app = setup([card("a1", "Mine"), bobCard]),
+      user = userEvent.setup();
+    const bob = await screen.findByRole("article", { name: "Bob Ray’s card" });
+    const vote = within(bob).getByRole("button", { name: "Vote. Voted by Cy Lin" });
+    expect(vote).toHaveAttribute("aria-pressed", "false");
+    expect(vote).toHaveTextContent("1");
+    await user.click(vote);
+    const voted = await within(bob).findByRole("button", {
+      name: "Remove your vote. Voted by Cy Lin, Alice Doe",
+    });
+    expect(voted).toHaveAttribute("aria-pressed", "true");
+    expect(app.mutations().map((m) => m.variables)).toEqual([{ answerId: "b1" }]);
+    await user.click(voted);
+    await within(bob).findByRole("button", { name: "Vote. Voted by Cy Lin" });
+    expect(app.mutations()[1]?.variables).toEqual({ answerId: "b1", userId: "alice" });
+    const mine = screen.getByRole("article", { name: "Your card" });
+    expect(within(mine).queryByRole("button", { name: /Vote/ })).toBeNull();
     app.queries.clear();
   });
 });

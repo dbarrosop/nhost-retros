@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Answers } from "../answers/Answers";
+import { Improvements } from "../follow-ups/Improvements";
 import type { Question } from "../sessions/api";
 
 type View = { x: number; y: number; scale: number };
@@ -248,6 +249,9 @@ export function ParticipantQuestions({
                 />
               </section>
             ))
+          )}
+          {questions.length > 0 && (
+            <Improvements sessionId={sessionId} questions={questions} readOnly={readOnly} />
           )}
         </div>
       </div>

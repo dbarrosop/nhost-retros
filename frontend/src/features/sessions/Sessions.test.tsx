@@ -153,7 +153,9 @@ function setup(
                 : body.query.includes("EditQuestion")
                   ? "updateRetroQuestions"
                   : "insertRetroQuestions";
-        return Response.json({ data: { [field]: { affected_rows: affected } } });
+        return Response.json({
+          data: { [field]: { affected_rows: affected, returning: [{ id: "new-session" }] } },
+        });
       }
       return failedRead || (failedSessionRead && body.query.includes("query Session("))
         ? Response.json({ errors: [{ message: "private engine details" }] })
@@ -387,6 +389,14 @@ describe("authorized retrospective workspace", () => {
     expect(
       app.requests.find((request) => request.query.includes("mutation CreateSession"))?.variables,
     ).toEqual({ name: "Weekly reflection" });
+    expect(
+      app.requests
+        .filter((request) => request.query.includes("mutation AddQuestion"))
+        .map((request) => request.variables),
+    ).toEqual([
+      { sessionId: "new-session", text: "What went well?" },
+      { sessionId: "new-session", text: "What went wrong?" },
+    ]);
     expect(app.roles.every((role) => role === "facilitator")).toBe(true);
     app.queries.clear();
   });
@@ -431,11 +441,12 @@ describe("authorized retrospective workspace", () => {
     expect(summary.getByText("Publish release notes")).toBeVisible();
     app.queries.clear();
   });
-  it("does not request or render private follow-ups on the participant route", async () => {
-    const app = setup(false, `/sessions/${sessionId}`);
-    await screen.findByRole("heading", { name: "What helped?" });
-    expect(screen.queryByRole("region", { name: "Follow-ups" })).not.toBeInTheDocument();
-    expect(app.requests.some((request) => /FollowUps/.test(request.query))).toBe(false);
+  it("shows the facilitator's tasks to participants in the Improvements section", async () => {
+    const app = setup(false, `/sessions/${sessionId}`, false, false, undefined, true);
+    const improvements = await screen.findByRole("region", { name: "What can we do to improve?" });
+    expect(await within(improvements).findByText("Publish release notes")).toBeVisible();
+    expect(within(improvements).queryByRole("button", { name: "+ Add task" })).toBeNull();
+    expect(app.roles.every((role) => role === "user")).toBe(true);
     app.queries.clear();
   });
   it("warns that ending shares cards and outcomes with enrolled participants", async () => {

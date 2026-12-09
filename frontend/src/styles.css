@@ -36,6 +36,8 @@
   --accent: 210 7.1% 16.5%;
   --destructive: 358.73 79.73% 80.35%;
   --warning: 32 100% 57%;
+  --sticky: 50 95% 70%;
+  --sticky-foreground: 35 40% 14%;
   --warning-foreground: 45.94 96.69% 64.51%;
   --success: 149 55% 60%;
   --border: 214.29 5.43% 20.5%;
@@ -2458,4 +2460,115 @@ dialog .dialog-description {
 .canvas-zoom-level {
   min-width: 3.5rem;
   font-variant-numeric: tabular-nums;
+}
+
+/* Post-its: classic yellow notes with a slight tilt; the avatar still shows who wrote it. */
+.shared-card {
+  --note: var(--sticky);
+  border-color: hsl(var(--sticky) / 0.6);
+  border-radius: 2px;
+  background: hsl(var(--sticky));
+  color: hsl(var(--sticky-foreground));
+  box-shadow:
+    0 1px 1px hsl(var(--backdrop) / 0.25),
+    0 10px 18px -6px hsl(var(--backdrop) / 0.45);
+}
+.shared-board > .shared-card:nth-child(3n + 1) {
+  rotate: -0.8deg;
+}
+.shared-board > .shared-card:nth-child(3n + 2) {
+  rotate: 0.6deg;
+}
+.shared-board > .shared-card:nth-child(3n) {
+  rotate: -0.3deg;
+}
+.shared-card .card-author-name,
+.shared-card .card-byline,
+.shared-card-status {
+  color: hsl(var(--sticky-foreground) / 0.7);
+}
+.shared-card.mine {
+  outline-color: hsl(var(--primary));
+}
+.shared-card-input::placeholder {
+  color: hsl(var(--sticky-foreground) / 0.45);
+}
+.sticky-answer {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.sticky-answer + .sticky-answer {
+  border-top: 1px dashed hsl(var(--sticky-foreground) / 0.25);
+  padding-top: 0.5rem;
+}
+.card-votes {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: auto;
+}
+.vote-button,
+.vote-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 1.75rem;
+  padding: 0 0.55rem;
+  border: 1px solid hsl(var(--sticky-foreground) / 0.25);
+  border-radius: 999px;
+  background: hsl(var(--sticky-foreground) / 0.06);
+  color: hsl(var(--sticky-foreground));
+  font: inherit;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+.vote-button {
+  cursor: pointer;
+}
+.vote-button:hover {
+  background: hsl(var(--sticky-foreground) / 0.12);
+}
+.vote-button[aria-pressed="true"] {
+  border-color: hsl(var(--primary));
+  background: hsl(var(--primary) / 0.15);
+}
+.voter-avatars {
+  display: inline-flex;
+}
+.voter-avatar {
+  display: grid;
+  place-items: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  margin-left: -0.3rem;
+  border: 1.5px solid hsl(var(--sticky));
+  border-radius: 50%;
+  background: hsl(var(--sticky-foreground) / 0.8);
+  color: hsl(var(--sticky));
+  font-size: 0.55rem;
+  font-weight: 600;
+}
+.voter-avatar:first-child {
+  margin-left: 0;
+}
+.task-card .follow-up-action {
+  margin: 0;
+  font-weight: 500;
+  line-height: 1.45;
+}
+.task-card .field-hint,
+.task-card a {
+  color: hsl(var(--sticky-foreground) / 0.75);
+}
+.add-task {
+  margin-top: 1.25rem;
+}
+.add-task-form {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 1.25rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid hsl(var(--border));
 }

@@ -632,3 +632,14 @@
   ends”; the end-session warning about sharing is now mostly about themes and
   follow-ups. Card positions are automatic; moving cards freely would need saved
   positions on the server, which is not built.
+
+- **Retro template, votes and Improvements (Rui, 2026-12-09).** New retros start
+  with “What went well?” and “What went wrong?”; facilitators can still edit, remove
+  or add questions. The board always ends with an Improvements section (“What can
+  we do to improve?”) holding the facilitator’s tasks (follow-ups with an owner and
+  optional ticket), which participants read but never write. Answering is optional.
+  Cards are classic yellow post-its (`--sticky` tokens). Participants give a
+  thumbs-up to other people’s cards (not their own, not after ending); everyone
+  in the session sees the count and who voted. Tasks are not voted on. Backend:
+  `retro_answer_votes` plus the `retro_answer_voters` name view, and follow-ups
+  and their owners readable by members while the session is active.

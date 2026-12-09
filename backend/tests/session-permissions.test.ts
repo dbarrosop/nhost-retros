@@ -33,9 +33,6 @@ describe("ended-session permission metadata contracts", () => {
   it.each([
     ["retro_topics", { question: { session: ended } }],
     ["retro_answer_topics", { answer: { question: { session: ended } } }],
-    ["retro_answer_authors", { answers: { question: { session: ended } } }],
-    ["retro_follow_ups", { question: { session: ended } }],
-    ["retro_follow_up_owners", { followUps: { question: { session: ended } } }],
   ])("gates every %s read by ended state, enrollment and live eligibility", (name, related) => {
     const select = permission(name as string);
     expect(select?.filter).toEqual({ _and: [eligible, related] });
@@ -44,22 +41,54 @@ describe("ended-session permission metadata contracts", () => {
       expect(permission(name as string, operation)).toBeUndefined();
   });
 
+  // The board is shared while active (Rui, 2026-12-09): cards, authors, votes and
+  // the facilitator's tasks are readable by every enrolled, eligible member.
+  it.each([
+    ["retro_answer_authors", { answers: { question: { session: member } } }],
+    ["retro_answer_voters", { votes: { answer: { question: { session: member } } } }],
+    ["retro_answer_votes", { answer: { question: { session: member } } }],
+    ["retro_follow_ups", { question: { session: member } }],
+    ["retro_follow_up_owners", { followUps: { question: { session: member } } }],
+  ])("gates every %s read by enrollment and live eligibility", (name, related) => {
+    const select = permission(name as string);
+    expect(select?.filter).toEqual({ _and: [eligible, related] });
+    expect(select?.allow_aggregations).not.toBe(true);
+  });
+
+  it("lets people vote only as themselves, on others' cards, while active", () => {
+    const active = { ended: { _eq: false }, ...member };
+    expect(permission("retro_answer_votes", "insert")?.check).toEqual({
+      _and: [
+        { user_id: { _eq: "X-Hasura-User-Id" } },
+        eligible,
+        {
+          answer: {
+            _and: [{ author_id: { _neq: "X-Hasura-User-Id" } }, { question: { session: active } }],
+          },
+        },
+      ],
+    });
+    expect(permission("retro_answer_votes", "insert")?.columns).toEqual(["answer_id"]);
+    expect(permission("retro_answer_votes", "delete")?.filter).toEqual({
+      _and: [
+        { user_id: { _eq: "X-Hasura-User-Id" } },
+        { answer: { question: { session: active } } },
+      ],
+    });
+    expect(permission("retro_answer_votes", "update")).toBeUndefined();
+    for (const operation of ["insert", "update", "delete"]) {
+      expect(permission("retro_answer_voters", operation)).toBeUndefined();
+      expect(permission("retro_follow_ups", operation)).toBeUndefined();
+    }
+  });
+
   it("keeps enrollment and eligibility mandatory when answers become shared", () => {
     expect(permission("retro_answers")?.filter).toEqual({
-      _and: [
-        { question: { session: member } },
-        {
-          _or: [
-            { author_id: { _eq: "X-Hasura-User-Id" } },
-            { question: { session: { ended: { _eq: true } } } },
-          ],
-        },
-        eligible,
-      ],
+      _and: [{ question: { session: member } }, eligible],
     });
     expect(permission("retro_answers")?.columns).toContain("author_id");
     // Neither authors nor outcomes expose the broader account picker or Auth secrets.
-    for (const name of ["retro_answer_authors", "retro_follow_up_owners"])
+    for (const name of ["retro_answer_authors", "retro_answer_voters", "retro_follow_up_owners"])
       expect(permission(name)?.columns).toEqual(["id", "display_name", "email"]);
     expect(permission("retro_participant_accounts")).toBeUndefined();
     expect(permission("retro_eligible_users")).toBeUndefined();
