@@ -3392,3 +3392,35 @@ button.view-switch-option[aria-current] {
   background: hsl(var(--primary));
   color: hsl(var(--primary-foreground));
 }
+
+/* List title: same size as a question title on the board (Rui, 2026-12-09). */
+.workspace-heading h1 {
+  font-size: clamp(1.4rem, 2.5vw, 1.9rem);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+/* Board header: name left, tabs centered, Edit right. */
+.wall-title {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+}
+.wall-title .wall-name {
+  max-width: none;
+}
+.wall-title .wall-tabs {
+  justify-content: center;
+  max-width: 60vw;
+}
+.wall-title .wall-edit {
+  justify-self: end;
+  grid-column: 3;
+}
+.wall-ended-tag {
+  flex-shrink: 0;
+  padding: 0.1rem 0.5rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: 999px;
+  color: hsl(var(--muted-foreground));
+  font-size: 0.75rem;
+  font-weight: 500;
+}

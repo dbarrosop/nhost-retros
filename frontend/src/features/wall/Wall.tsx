@@ -67,9 +67,8 @@ export function Wall({
             <h1 id="session-title" tabIndex={-1}>
               {name}
             </h1>
-            <span className={`session-state ${ended ? "ended" : ""}`}>
-              {ended ? "Ended" : "Active"}
-            </span>
+            {/* Active is the normal state; only an ended retro gets a tag. */}
+            {ended && <span className="wall-ended-tag">Ended</span>}
           </div>
           <div className="wall-tabs" role="tablist" aria-label="Questions">
             {questions.map((question, index) => (
