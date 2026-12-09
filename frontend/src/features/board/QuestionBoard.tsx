@@ -23,7 +23,7 @@ import {
 } from "../../lib/retro-api";
 import { FollowUps } from "../follow-ups/FollowUps";
 import { useSession } from "../sessions/api";
-import { AnswerCard, dragControlId } from "./AnswerCard";
+import { AnswerCard, dragControlId, personTone } from "./AnswerCard";
 import {
   addTopic,
   assignAnswer,
@@ -411,7 +411,7 @@ export function BoardWorkspace({
         </p>
       )}
       {!readOnly && (
-        <p className="board-help" id="board-help">
+        <p className="sr-only" id="board-help">
           Drag by the grip, or use each card’s Move-to menu. Drop on + to name a new group. On a
           grip, press Space to pick up, arrow keys to choose a column, Space to drop and Escape to
           cancel. On touch, hold the grip to lift.
@@ -546,7 +546,10 @@ export function BoardWorkspace({
         </div>
         <DragOverlay dropAnimation={null}>
           {dragged && (
-            <div className="board-card drag-preview" aria-hidden="true">
+            <div
+              className={`board-card drag-preview ${personTone(dragged.author?.id)}`}
+              aria-hidden="true"
+            >
               <p className="answer-text">{dragged.text}</p>
             </div>
           )}

@@ -5,6 +5,11 @@ import { CardAuthor } from "./CardAuthor";
 import { MoveAnswerControl } from "./MoveAnswerControl";
 
 export const dragControlId = (id: string) => `drag-answer-${id}`;
+/** Sticky note color per person, so a glance shows who wrote what. Decorative only. */
+export function personTone(authorId?: string) {
+  if (!authorId) return "person-none";
+  return `person-${[...authorId].reduce((sum, char) => sum + char.charCodeAt(0), 0) % 5}`;
+}
 export function AnswerCard({
   answer,
   number,
@@ -29,17 +34,21 @@ export function AnswerCard({
     disabled: busy || readOnly,
   });
   const author = answer.author?.displayName.trim() || answer.author?.email || "Former participant";
-  // Decorative identity cue, not author/topic/status: keep it stable across moves.
-  const tone = [...answer.id].reduce((sum, char) => sum + char.charCodeAt(0), 0) % 3;
+  const tone = personTone(answer.author?.id);
   return (
     <article
       ref={setNodeRef}
-      className={`board-card tone-${tone}${isDragging ? " dragging" : ""}`}
+      className={`board-card ${tone}${isDragging ? " dragging" : ""}`}
       aria-label={`Card ${number} by ${author}`}
       data-answer-id={answer.id}
     >
       <div className="board-card-heading">
-        <CardAuthor number={number} name={author} email={answer.author?.email} />
+        <div className="card-byline">
+          <CardAuthor number={number} name={author} email={answer.author?.email} />
+          <span className="card-author-name" aria-hidden="true">
+            {author.split(/[\s@]/)[0]}
+          </span>
+        </div>
         {!readOnly && (
           <div className="card-actions">
             <MoveAnswerControl
