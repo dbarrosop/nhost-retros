@@ -101,21 +101,39 @@ export function ParticipantQuestions({
   }, []);
 
   // Trackpad and wheel: scroll pans, pinch or Ctrl/Cmd + scroll zooms at the pointer.
+  // Listening on the whole board (floating controls included) keeps the browser
+  // from zooming the page when the pointer is over the title or zoom buttons.
+  const board = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    const area = board.current;
     const box = viewport.current;
-    if (!box) return;
+    if (!area || !box) return;
+    // One gesture keeps one meaning: a scroll that keeps gliding after you let go
+    // of Cmd/Ctrl stays a zoom, and pressing Cmd/Ctrl mid-glide doesn't start one.
+    let gesture: { zoom: boolean; at: number } | null = null;
     const wheel = (event: WheelEvent) => {
       event.preventDefault();
+      const now = event.timeStamp;
+      if (!gesture || now - gesture.at > 150)
+        gesture = { zoom: event.ctrlKey || event.metaKey, at: now };
+      gesture.at = now;
       const rect = box.getBoundingClientRect();
-      if (event.ctrlKey || event.metaKey)
-        zoomAt(Math.exp(-event.deltaY * 0.01), event.clientX - rect.left, event.clientY - rect.top);
-      else {
+      const lines = event.deltaMode === 1 ? 16 : 1;
+      if (gesture.zoom) {
+        // Capped per event: a mouse notch is a step, a pinch stays smooth.
+        const delta = Math.max(-25, Math.min(25, event.deltaY * lines));
+        zoomAt(Math.exp(-delta * 0.01), event.clientX - rect.left, event.clientY - rect.top);
+      } else {
         moved.current = true;
-        setView((v) => ({ ...v, x: v.x - event.deltaX, y: v.y - event.deltaY }));
+        setView((v) => ({
+          ...v,
+          x: v.x - event.deltaX * lines,
+          y: v.y - event.deltaY * lines,
+        }));
       }
     };
-    box.addEventListener("wheel", wheel, { passive: false });
-    return () => box.removeEventListener("wheel", wheel);
+    area.addEventListener("wheel", wheel, { passive: false });
+    return () => area.removeEventListener("wheel", wheel);
   }, [zoomAt]);
 
   // Keyboard, as in FigJam: + and - zoom, Shift+1 fits everything.
@@ -168,7 +186,7 @@ export function ParticipantQuestions({
   }, []);
 
   return (
-    <div className="retro-canvas" style={{ top }}>
+    <div ref={board} className="retro-canvas" style={{ top }}>
       <div
         ref={viewport}
         className={`retro-canvas-viewport ${panning ? "panning" : ""}`}
