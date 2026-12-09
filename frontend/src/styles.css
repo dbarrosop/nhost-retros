@@ -3402,3 +3402,75 @@ dialog .dialog-description {
 .improvement-card .todo-tag {
   white-space: normal;
 }
+
+/* Wall cards, refined: calmer groups, roomier cards, likes in app colors. */
+.wall-groups {
+  column-width: 19rem;
+  column-gap: 1.25rem;
+}
+.wall-group {
+  gap: 0.6rem;
+  margin-bottom: 1.25rem;
+  padding: 0.85rem;
+  border-color: hsl(var(--border) / 0.7);
+  border-radius: 14px;
+  background: hsl(var(--muted) / 0.08);
+}
+.wall-group.mine {
+  border-color: hsl(var(--primary) / 0.35);
+  background: hsl(var(--primary) / 0.04);
+}
+.wall-group-head {
+  padding: 0.1rem 0.2rem 0.25rem;
+  color: hsl(var(--muted-foreground));
+  font-size: 0.8rem;
+}
+.wall-group.mine .wall-group-head {
+  color: hsl(var(--foreground));
+}
+.wall-card {
+  gap: 0.75rem;
+  padding: 0.9rem 1rem 0.7rem;
+  border-radius: 10px;
+  box-shadow: 0 1px 2px hsl(var(--backdrop) / 0.15);
+  transition:
+    border-color 120ms,
+    box-shadow 120ms;
+}
+.wall-card:hover {
+  border-color: hsl(var(--foreground) / 0.14);
+  box-shadow: 0 4px 14px hsl(var(--backdrop) / 0.22);
+}
+.wall-card .answer-text {
+  color: hsl(var(--foreground));
+  font-size: 0.95rem;
+  line-height: 1.55;
+}
+.wall-card-foot {
+  gap: 0.5rem;
+  min-height: 30px;
+}
+.wall-card .card-votes {
+  margin: 0;
+}
+.wall-card .vote-button,
+.wall-card .vote-count {
+  min-height: 28px;
+  padding: 0 0.6rem;
+  border-color: hsl(var(--border));
+  background: transparent;
+  color: hsl(var(--muted-foreground));
+}
+.wall-card .vote-button:hover:not(:disabled) {
+  border-color: hsl(var(--foreground) / 0.25);
+  background: hsl(var(--accent));
+  color: hsl(var(--foreground));
+}
+.wall-card .vote-button[aria-pressed="true"] {
+  border-color: hsl(var(--primary) / 0.6);
+  background: hsl(var(--primary) / 0.12);
+  color: hsl(var(--foreground));
+}
+.wall-card .voter-avatars .participant-avatar {
+  border-color: hsl(var(--card));
+}

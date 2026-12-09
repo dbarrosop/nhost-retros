@@ -94,7 +94,6 @@ export function ImprovementsWall({
                 <header className="wall-group-head" title={group.email}>
                   <ParticipantAvatar name={group.name} />
                   <span className="wall-group-name">{mine ? "You" : group.name}</span>
-                  <span className="wall-group-count">{group.items.length}</span>
                 </header>
                 {group.items.map((item) => (
                   <ImprovementCard

@@ -297,7 +297,7 @@ export function Votes({
           }}
         >
           <ThumbsUp key={pop} popping={pop > 0} />
-          <span aria-hidden="true">{votes.length}</span>
+          {votes.length > 0 && <span aria-hidden="true">{votes.length}</span>}
         </button>
       ) : (
         <span className="vote-count" title={who}>

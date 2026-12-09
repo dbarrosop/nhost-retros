@@ -251,7 +251,6 @@ function PersonGroup({ group, mine, locked }: { group: Group; mine: boolean; loc
       <header className="wall-group-head" title={group.email}>
         <ParticipantAvatar name={group.name} />
         <span className="wall-group-name">{mine ? "You" : group.name}</span>
-        <span className="wall-group-count">{group.answers.length}</span>
       </header>
       {group.answers.map((answer) => (
         <WallCard key={answer.id} answer={answer} mine={mine} me={me} locked={locked} />
