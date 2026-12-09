@@ -364,7 +364,7 @@ describe("authorized retrospective workspace", () => {
     const active = await screen.findByRole("list", { name: "Active retrospectives" });
     const card = within(active).getByRole("link", { name: /October retrospective/ });
     expect(card).toBeVisible();
-    for (const stat of ["People", "Answers", "Likes", "Improvements"])
+    for (const stat of ["People", "Improvements"])
       expect(within(card).getByText(stat)).toBeInTheDocument();
     const past = screen.getByRole("list", { name: "Ended retrospectives" });
     expect(within(past).getByRole("link", { name: /September retrospective/ })).toBeVisible();

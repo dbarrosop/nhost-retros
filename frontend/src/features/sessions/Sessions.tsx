@@ -137,66 +137,46 @@ function SessionList({
 const personName = (author: SessionOverview["questions"][number]["answers"][number]["author"]) =>
   author?.displayName || author?.email || "Someone";
 
-/** One retro as a wide card: who took part, how much was said, and what it led to. */
+/** One retro as a wide card: its name first, then who took part and what it led to. */
 function SessionCard({ session, role }: { session: SessionOverview; role: AppRole }) {
-  const answers = (session.questions ?? []).flatMap((question) => question.answers ?? []);
-  const answered = (session.questions ?? []).filter((q) => (q.answers ?? []).length > 0).length;
-  const likes = answers.reduce((sum, answer) => sum + (answer.votes ?? []).length, 0);
   const people = new Map<string, string>();
-  for (const answer of answers)
-    if (answer.author) people.set(answer.author.id, personName(answer.author));
+  for (const question of session.questions ?? [])
+    for (const answer of question.answers ?? [])
+      if (answer.author) people.set(answer.author.id, personName(answer.author));
   const improvements = session.improvements ?? [];
   const done = improvements.filter((item) => item.done).length;
-  const top = answers.reduce<(typeof answers)[number] | undefined>(
-    (best, answer) =>
-      (answer.votes ?? []).length > ((best?.votes ?? []).length || 0) ? answer : best,
-    undefined,
-  );
-  const date = new Date(session.createdAt);
   return (
     <Link
       className="session-link"
       to={role === "facilitator" ? "/facilitate/$sessionId" : "/sessions/$sessionId"}
       params={{ sessionId: session.id }}
     >
-      <div className="session-card-top">
-        <span className={`session-status ${session.ended ? "ended" : ""}`}>
-          {session.ended ? "Ended" : "Active"}
-        </span>
-        <span className="small-label">
-          {date.toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" })}
-        </span>
-        <span className="session-arrow" aria-hidden="true">
-          ↗
-        </span>
+      <div className="session-card-title">
+        <h3>{session.name}</h3>
+        <p className="session-meta">
+          {new Date(session.createdAt).toLocaleDateString(undefined, {
+            month: "long",
+            day: "numeric",
+            year: "numeric",
+          })}
+          <span className={`session-state ${session.ended ? "ended" : ""}`}>
+            {session.ended ? "Ended" : "Active"}
+          </span>
+        </p>
       </div>
-      <h3>{session.name}</h3>
       <dl className="session-stats">
         <div>
           <dt>People</dt>
           <dd>
-            {people.size}
             {people.size > 0 && (
               <span className="session-people" aria-hidden="true">
-                {[...people.values()].slice(0, 6).map((name) => (
+                {[...people.values()].slice(0, 5).map((name) => (
                   <ParticipantAvatar key={name} name={name} />
                 ))}
               </span>
             )}
+            {people.size}
           </dd>
-        </div>
-        <div>
-          <dt>Answers</dt>
-          <dd>
-            {answers.length}
-            <span className="session-stat-note">
-              {answered} of {(session.questions ?? []).length} questions
-            </span>
-          </dd>
-        </div>
-        <div>
-          <dt>Likes</dt>
-          <dd>{likes}</dd>
         </div>
         <div>
           <dt>Improvements</dt>
@@ -206,48 +186,6 @@ function SessionCard({ session, role }: { session: SessionOverview; role: AppRol
           </dd>
         </div>
       </dl>
-      {(top && (top.votes ?? []).length > 0) || improvements.length > 0 ? (
-        <div className="session-details">
-          {top && (top.votes ?? []).length > 0 && (
-            <figure className="session-highlight">
-              <figcaption className="small-label">Most liked</figcaption>
-              <blockquote>{top.text}</blockquote>
-              <p className="session-highlight-author">
-                <ParticipantAvatar name={personName(top.author)} />
-                {personName(top.author)}
-                <span>
-                  · {(top.votes ?? []).length} {(top.votes ?? []).length === 1 ? "like" : "likes"}
-                </span>
-              </p>
-            </figure>
-          )}
-          {improvements.length > 0 && (
-            <div className="session-conclusions">
-              <p className="small-label">Improvements</p>
-              <ul>
-                {improvements.slice(0, 4).map((item) => (
-                  <li
-                    key={item.id}
-                    className={item.done ? "done" : item.movedToSessionId ? "moved" : ""}
-                  >
-                    <span className="session-conclusion-mark" aria-hidden="true">
-                      {item.done ? "✓" : item.movedToSessionId ? "→" : ""}
-                    </span>
-                    <span>
-                      {item.text}
-                      {item.done && <span className="sr-only"> (done)</span>}
-                      {item.movedToSessionId && <span className="sr-only"> (moved)</span>}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              {improvements.length > 4 && (
-                <p className="session-stat-note">+{improvements.length - 4} more</p>
-              )}
-            </div>
-          )}
-        </div>
-      ) : null}
     </Link>
   );
 }

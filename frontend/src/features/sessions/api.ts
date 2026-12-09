@@ -17,19 +17,16 @@ export type SessionOverview = RetroSession & {
   questions: {
     id: string;
     answers: {
-      id: string;
-      text: string;
       author: { id: string; displayName: string | null; email: string | null } | null;
-      votes: { userId: string }[];
     }[];
   }[];
-  improvements: { id: string; text: string; done: boolean; movedToSessionId: string | null }[];
+  improvements: { id: string; done: boolean }[];
 };
 export const sessionsOverviewQuery = `query SessionsOverview {
   retroSessions(order_by: [{createdAt: desc}, {id: desc}]) {
     id name ended createdAt
-    questions { id answers { id text author { id displayName email } votes { userId } } }
-    improvements(order_by: [{createdAt: asc}, {id: asc}]) { id text done movedToSessionId }
+    questions { id answers { author { id displayName email } } }
+    improvements { id done }
   }
 }`;
 export const useSessionsOverview = (role: AppRole) =>
