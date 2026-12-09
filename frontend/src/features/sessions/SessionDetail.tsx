@@ -2,29 +2,28 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useAuth } from "../../lib/auth";
 import { type AppRole, changeFailed, readFailed } from "../../lib/retro-api";
+import { addQuestion, deleteQuestion, editQuestion } from "../questions/api";
 import { Questions } from "../questions/Questions";
-import { useSession } from "./api";
+import { type Question, useSession } from "./api";
 import { ConfirmAction, useChange } from "./controls";
 import { deleteSession, endSession, renameSession } from "./facilitator-api";
 import { Participants } from "./Participants";
-import { NameField, SetupBreadcrumb } from "./SetupParts";
+import { NameInput, QuestionTiles, SetupPage, SetupSection } from "./SetupParts";
 
 export function SessionDetail({ id, role }: { id: string; role: AppRole }) {
   const query = useSession(role, id);
   const facilitator = !!useAuth().session?.user?.roles.includes("facilitator");
-  const change = useChange(role);
-  const navigate = useNavigate();
-  const [renameFailed, setRenameFailed] = useState(false);
   const session = query.data?.retroSessions[0];
+  if (role === "facilitator" && session)
+    return <EditRetro id={id} session={session} readOnly={query.isError} />;
   return (
     <div className={role === "user" ? "participant-session" : "setup-page"}>
-      {role === "facilitator" ? (
-        <SetupBreadcrumb name={session?.name ?? "Retro"} />
-      ) : (
-        <Link className="quiet-link setup-back" to="/workspace">
-          ← All retrospectives
-        </Link>
-      )}
+      <Link
+        className="quiet-link setup-back"
+        to={role === "facilitator" ? "/facilitate" : "/workspace"}
+      >
+        ← All retrospectives
+      </Link>
       {query.isPending ? (
         <p role="status">Loading the conversation…</p>
       ) : query.isError && !session ? (
@@ -44,123 +43,147 @@ export function SessionDetail({ id, role }: { id: string; role: AppRole }) {
           )}
         </div>
       ) : (
-        <>
-          {role === "user" ? (
-            <Questions
-              questions={session.questions}
-              sessionId={id}
-              name={session.name}
-              createdAt={session.createdAt}
-              ended={session.ended}
-              readOnly={query.isError}
-              role={role}
-            />
-          ) : (
-            <>
-              {query.isError && <p role="alert">{readFailed} Your draft is kept below.</p>}
-              <header className="setup-header">
-                <div className="setup-title">
-                  <h1 id="session-title" className="sr-only" tabIndex={-1}>
-                    {session.name}
-                  </h1>
-                  <NameField
-                    key={session.name}
-                    value={session.name}
-                    disabled={session.ended || query.isError}
-                    error={renameFailed ? changeFailed : undefined}
-                    onCommit={(name) => {
-                      setRenameFailed(false);
-                      change
-                        .mutateAsync({
-                          query: renameSession,
-                          variables: { id, name },
-                          field: "updateRetroSessions",
-                        })
-                        .catch(() => setRenameFailed(true));
-                    }}
-                  />
-                  <p className="session-meta">
-                    {new Date(session.createdAt).toLocaleDateString(undefined, {
-                      month: "long",
-                      day: "numeric",
-                      year: "numeric",
-                    })}
-                    <span className={`session-state ${session.ended ? "ended" : ""}`}>
-                      {session.ended ? "Ended" : "Active"}
-                    </span>
-                  </p>
-                </div>
-                {!query.isError && (
-                  <fieldset className="title-actions" aria-label="Session actions">
-                    {!session.ended && (
-                      <>
-                        <ConfirmAction
-                          label="End session"
-                          icon="end"
-                          title="End this retrospective?"
-                          description="Ending is permanent. The session name, questions, answer cards and votes will be frozen, including changes from other open tabs. Participants will also see the themes. You can still tick improvements. You cannot reopen it."
-                          disabled={change.isPending}
-                          onConfirm={async () => {
-                            await change.mutateAsync({
-                              query: endSession,
-                              variables: { id },
-                              field: "updateRetroSessions",
-                            });
-                          }}
-                          afterConfirm={() => document.getElementById("session-title")?.focus()}
-                        />
-                      </>
-                    )}
-                    <ConfirmAction
-                      label="Delete retrospective"
-                      icon="delete"
-                      title="Delete this retrospective?"
-                      description="Its questions, cards, likes, participants and improvements are deleted for everyone. This cannot be undone."
-                      disabled={change.isPending}
-                      onConfirm={async () => {
-                        await change.mutateAsync({
-                          query: deleteSession,
-                          variables: { id },
-                          field: "deleteRetroSessions",
-                        });
-                        await navigate({ to: "/facilitate" });
-                      }}
-                    />
-                  </fieldset>
-                )}
-              </header>
-              {session.ended && (
-                <p className="session-description">
-                  Ended and permanently read-only. Participants can now see all cards.
-                </p>
-              )}
-              <div className="session-layout">
-                <Questions
-                  questions={session.questions}
-                  sessionId={id}
-                  ended={session.ended}
-                  readOnly={query.isError}
-                  role={role}
-                />
-                <Participants sessionId={id} ended={session.ended} />
-              </div>
-              {/* Questions save as you go; this is the way on to the board. */}
-              <footer className="setup-footer">
-                <button
-                  type="button"
-                  className="primary-link"
-                  aria-label={session.ended ? undefined : "Save and open board"}
-                  onClick={() =>
-                    void navigate({ to: "/sessions/$sessionId", params: { sessionId: id } })
-                  }
-                >
-                  {session.ended ? "Open board" : "Save"}
-                </button>
-              </footer>
-            </>
-          )}
-        </>
+        <Questions
+          questions={session.questions}
+          sessionId={id}
+          name={session.name}
+          createdAt={session.createdAt}
+          ended={session.ended}
+          readOnly={query.isError}
+          role={role}
+        />
       )}
     </div>
+  );
+}
+
+/** A saved retro's setup: the same three sections as a new one, saving as you go. */
+function EditRetro({
+  id,
+  session,
+  readOnly,
+}: {
+  id: string;
+  session: { name: string; ended: boolean; questions: Question[] };
+  readOnly: boolean;
+}) {
+  const change = useChange("facilitator");
+  const navigate = useNavigate();
+  const [renameFailed, setRenameFailed] = useState(false);
+  const locked = session.ended || readOnly;
+  return (
+    <SetupPage
+      crumb={session.name}
+      title={session.ended ? "Ended retrospective" : "Edit retrospective"}
+      actions={
+        !readOnly && (
+          <fieldset className="title-actions" aria-label="Session actions">
+            {!session.ended && (
+              <ConfirmAction
+                label="End session"
+                icon="end"
+                title="End this retrospective?"
+                description="Ending is permanent. The session name, questions, answer cards and votes will be frozen, including changes from other open tabs. Participants will also see the themes. You can still tick improvements. You cannot reopen it."
+                disabled={change.isPending}
+                onConfirm={() =>
+                  change.mutateAsync({
+                    query: endSession,
+                    variables: { id },
+                    field: "updateRetroSessions",
+                  })
+                }
+                afterConfirm={() => document.getElementById("session-title")?.focus()}
+              />
+            )}
+            <ConfirmAction
+              label="Delete retrospective"
+              icon="delete"
+              title="Delete this retrospective?"
+              description="Its questions, cards, likes, participants and improvements are deleted for everyone. This cannot be undone."
+              disabled={change.isPending}
+              onConfirm={async () => {
+                await change.mutateAsync({
+                  query: deleteSession,
+                  variables: { id },
+                  field: "deleteRetroSessions",
+                });
+                await navigate({ to: "/facilitate" });
+              }}
+            />
+          </fieldset>
+        )
+      }
+      footer={
+        // Everything here saves as you go; this is the way on to the board.
+        <button
+          type="button"
+          className="primary-link"
+          aria-label={session.ended ? undefined : "Save and open board"}
+          onClick={() => void navigate({ to: "/sessions/$sessionId", params: { sessionId: id } })}
+        >
+          {session.ended ? "Open board" : "Save"}
+        </button>
+      }
+    >
+      {readOnly && <p role="alert">{readFailed} Your draft is kept below.</p>}
+      {session.ended && (
+        <p className="session-description">
+          Ended and permanently read-only. Participants can now see all cards.
+        </p>
+      )}
+      <SetupSection title="Name">
+        {(headingId) => (
+          <NameInput
+            key={session.name}
+            labelledBy={headingId}
+            value={session.name}
+            disabled={locked}
+            error={renameFailed ? changeFailed : undefined}
+            onCommit={(name) => {
+              setRenameFailed(false);
+              change
+                .mutateAsync({
+                  query: renameSession,
+                  variables: { id, name },
+                  field: "updateRetroSessions",
+                })
+                .catch(() => setRenameFailed(true));
+            }}
+          />
+        )}
+      </SetupSection>
+      <SetupSection title="Questions" count={session.questions.length}>
+        {() => (
+          <QuestionTiles
+            draftPrefix={`question:${id}`}
+            items={session.questions.map((question) => ({ key: question.id, text: question.text }))}
+            locked={locked}
+            confirmDelete
+            onAdd={(text) =>
+              change.mutateAsync({
+                query: addQuestion,
+                variables: { sessionId: id, text },
+                field: "insertRetroQuestions",
+              })
+            }
+            onEdit={(key, text) =>
+              change.mutateAsync({
+                query: editQuestion,
+                variables: { id: key, text },
+                field: "updateRetroQuestions",
+              })
+            }
+            onDelete={(key) =>
+              change.mutateAsync({
+                query: deleteQuestion,
+                variables: { id: key },
+                field: "deleteRetroQuestions",
+              })
+            }
+          />
+        )}
+      </SetupSection>
+      <Participants sessionId={id} ended={session.ended} />
+    </SetupPage>
   );
 }

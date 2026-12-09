@@ -1,18 +1,12 @@
-import { useState } from "react";
-import { flushSync } from "react-dom";
-import { IconButton } from "../../components/IconButton";
-import { useDrafts } from "../../lib/drafts";
 import type { AppRole } from "../../lib/retro-api";
 import type { Question } from "../sessions/api";
-import { ConfirmAction, TextForm, useChange } from "../sessions/controls";
-import { addQuestion, deleteQuestion, editQuestion } from "./api";
 import { ParticipantQuestions } from "./ParticipantQuestions";
 
+/** A retro's board. Facilitators set questions up on the setup page instead. */
 export function Questions({
   questions,
   sessionId,
   ended,
-  role,
   readOnly = false,
   name,
   createdAt,
@@ -25,150 +19,14 @@ export function Questions({
   role: AppRole;
   readOnly?: boolean;
 }) {
-  const change = useChange(role);
-  const drafts = useDrafts();
-  const [dirty, setDirty] = useState(() => Boolean(drafts?.get("New question")));
-  const locked = ended || readOnly;
-  if (role === "user")
-    return (
-      <ParticipantQuestions
-        sessionId={sessionId}
-        name={name ?? ""}
-        createdAt={createdAt ?? ""}
-        questions={questions}
-        ended={ended}
-        readOnly={readOnly}
-      />
-    );
   return (
-    <section className="questions-section setup-card" aria-labelledby="questions-title">
-      <h2 id="questions-title" tabIndex={-1}>
-        Questions
-        {questions.length > 0 && <span className="count-badge">{questions.length}</span>}
-      </h2>
-      {questions.length === 0 && (
-        <p className="field-hint">
-          {ended ? "No questions were added to this session." : "No questions yet."}
-        </p>
-      )}
-      <ol className="question-list">
-        {questions.map((question, index) => (
-          <QuestionItem
-            key={question.id}
-            question={question}
-            number={index + 1}
-            ended={ended}
-            readOnly={readOnly}
-            role={role}
-          />
-        ))}
-      </ol>
-      {role === "facilitator" && (!locked || dirty) && (
-        <div className="add-question">
-          <TextForm
-            label="Add a question"
-            draftKey="New question"
-            inline
-            maximum={500}
-            submit="Add"
-            disabled={locked}
-            onDirty={setDirty}
-            onSave={async (text) => {
-              await change.mutateAsync({
-                query: addQuestion,
-                variables: { sessionId, text },
-                field: "insertRetroQuestions",
-              });
-              setDirty(false);
-            }}
-          />
-        </div>
-      )}
-    </section>
-  );
-}
-function QuestionItem({
-  question,
-  number,
-  ended,
-  readOnly,
-  role,
-}: {
-  question: Question;
-  number: number;
-  ended: boolean;
-  readOnly: boolean;
-  role: AppRole;
-}) {
-  const drafts = useDrafts();
-  const draftKey = `question:${question.id}`;
-  const [editing, setEditing] = useState(() => drafts?.has(draftKey) ?? false);
-  const change = useChange(role);
-  const finishEdit = () => {
-    // Render the question again before focusing it.
-    flushSync(() => setEditing(false));
-    document.getElementById(`question-title-${question.id}`)?.focus();
-  };
-  return (
-    <li className={`question-item${editing ? " editing" : ""}`}>
-      <span className="question-number" aria-hidden="true">
-        {number}
-      </span>
-      {editing ? (
-        // Edit in place: the question becomes its own field, Enter saves, Escape cancels.
-        <div className="question-content">
-          <TextForm
-            draftKey={draftKey}
-            label={`Edit question ${number}`}
-            initial={question.text}
-            inline
-            maximum={500}
-            submit="Save"
-            focusOnMount
-            disabled={ended || readOnly}
-            onCancel={finishEdit}
-            onSave={async (text) => {
-              await change.mutateAsync({
-                query: editQuestion,
-                variables: { id: question.id, text },
-                field: "updateRetroQuestions",
-              });
-              finishEdit();
-            }}
-          />
-        </div>
-      ) : (
-        <>
-          <h3 className="question-content" id={`question-title-${question.id}`} tabIndex={-1}>
-            {question.text}
-          </h3>
-          {role === "facilitator" && !ended && !readOnly && (
-            <fieldset className="title-actions" aria-label={`Actions for question ${number}`}>
-              <IconButton
-                label={`Edit question ${number}`}
-                icon="edit"
-                disabled={change.isPending}
-                onClick={() => setEditing(true)}
-              />
-              <ConfirmAction
-                label={`Delete question ${number}`}
-                icon="delete"
-                title="Delete this question?"
-                description="Only a question without answers or follow-ups can be deleted. Remove its follow-ups first. This cannot be undone."
-                disabled={change.isPending}
-                onConfirm={async () => {
-                  await change.mutateAsync({
-                    query: deleteQuestion,
-                    variables: { id: question.id },
-                    field: "deleteRetroQuestions",
-                  });
-                }}
-                afterConfirm={() => document.getElementById("questions-title")?.focus()}
-              />
-            </fieldset>
-          )}
-        </>
-      )}
-    </li>
+    <ParticipantQuestions
+      sessionId={sessionId}
+      name={name ?? ""}
+      createdAt={createdAt ?? ""}
+      questions={questions}
+      ended={ended}
+      readOnly={readOnly}
+    />
   );
 }

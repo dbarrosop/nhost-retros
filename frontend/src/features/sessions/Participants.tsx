@@ -1,16 +1,19 @@
-import { useId, useRef } from "react";
-import { ParticipantAvatar } from "../../components/ParticipantAvatar";
+import { useState } from "react";
+import { useAuth } from "../../lib/auth";
 import { readFailed, useRetroQuery } from "../../lib/retro-api";
-import { ConfirmAction, useChange } from "./controls";
-import { ParticipantPicker } from "./ParticipantPicker";
+import { Confirmation, useChange } from "./controls";
 import {
   addParticipant,
   addParticipants,
+  type ParticipantAccount,
   type ParticipantsResult,
   participantsQuery,
   removeParticipant,
 } from "./participants-api";
+import { PeopleTiles, SetupSection } from "./SetupParts";
 
+/** Who takes part in a saved retro: click people in or out. Adding is instant;
+ * taking someone out asks first, since they lose the board. */
 export function Participants({ sessionId, ended }: { sessionId: string; ended: boolean }) {
   const query = useRetroQuery<ParticipantsResult>(
     "facilitator",
@@ -19,22 +22,31 @@ export function Participants({ sessionId, ended }: { sessionId: string; ended: b
     { sessionId },
   );
   const change = useChange("facilitator");
-  const headingId = useId();
-  const heading = useRef<HTMLHeadingElement>(null);
+  const me = useAuth().session?.user?.id;
+  const [removing, setRemoving] = useState<ParticipantAccount | null>(null);
   const session = query.data?.retroSessions[0];
   const participants = session?.participants ?? [];
-  const available = (query.data?.retroParticipantAccounts ?? []).filter(
-    (account) => !participants.some((p) => p.userId === account.id),
-  );
+  const selected = new Set(participants.map((participant) => participant.userId));
+  // Everyone eligible, plus anyone still enrolled whose account left the roster.
+  const accounts: ParticipantAccount[] = [
+    ...(query.data?.retroParticipantAccounts ?? []),
+    ...participants
+      .filter((p) => !(query.data?.retroParticipantAccounts ?? []).some((a) => a.id === p.userId))
+      .map((p) => ({
+        id: p.userId,
+        displayName: p.account?.displayName ?? "Unavailable account",
+        email: p.account?.email ?? "",
+      })),
+  ];
+  const missing = accounts.filter((account) => !selected.has(account.id));
   const busy = query.isError || change.isPending;
   return (
-    <section className="participants-panel" aria-labelledby={headingId}>
-      <div className="participants-header">
-        <h2 id={headingId} ref={heading} tabIndex={-1}>
-          Participants
-          {session && <span className="count-badge">{participants.length}</span>}
-        </h2>
-        {session && available.length > 0 && (
+    <SetupSection
+      title="Participants"
+      count={session ? participants.length : undefined}
+      aside={
+        session &&
+        missing.length > 0 && (
           <button
             className="add-all-button"
             type="button"
@@ -43,80 +55,75 @@ export function Participants({ sessionId, ended }: { sessionId: string; ended: b
               change.mutateAsync({
                 query: addParticipants,
                 variables: {
-                  objects: available.map((account) => ({ sessionId, userId: account.id })),
+                  objects: missing.map((account) => ({ sessionId, userId: account.id })),
                 },
                 field: "insertRetroSessionParticipants",
               })
             }
           >
-            Add all
+            Select all
           </button>
-        )}
-      </div>
-      {query.isError && <p role="alert">{readFailed}</p>}
-      {query.isPending ? (
-        <p role="status" className="field-hint">
-          Loading participants…
-        </p>
-      ) : query.isError ? null : !session ? (
-        <p className="field-hint">Session unavailable.</p>
-      ) : (
+        )
+      }
+    >
+      {() => (
         <>
-          {participants.length === 0 ? (
-            <p className="field-hint">No one yet.</p>
+          {query.isError && <p role="alert">{readFailed}</p>}
+          {query.isPending ? (
+            <p role="status" className="field-hint">
+              Loading participants…
+            </p>
+          ) : query.isError ? null : !session ? (
+            <p className="field-hint">Session unavailable.</p>
           ) : (
-            <ul className="participant-list" aria-label="Session participants">
-              {participants.map(({ userId, account }) => {
-                const name = account?.displayName || account?.email || "Unavailable account";
-                return (
-                  <li key={userId}>
-                    <div className="participant-identity">
-                      <ParticipantAvatar name={name} />
-                      <span className="participant-label">
-                        <span className="participant-name" title={account?.email ?? name}>
-                          {name}
-                        </span>
-                      </span>
-                    </div>
-                    <ConfirmAction
-                      label={`Remove ${account?.email || "participant"}`}
-                      icon="close"
-                      title="Remove participant?"
-                      description={
-                        ended
-                          ? "They will lose access to this session and their cards. Their saved responses will remain visible to facilitators and enrolled participants."
-                          : "They will lose access to this session and their cards. Their saved responses will remain visible to facilitators."
-                      }
-                      disabled={busy}
-                      afterConfirm={() => heading.current?.focus()}
-                      onConfirm={() =>
-                        change.mutateAsync({
-                          query: removeParticipant,
-                          variables: { sessionId, userId },
-                          field: "deleteRetroSessionParticipants",
-                        })
-                      }
-                    />
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          {available.length > 0 && (
-            <ParticipantPicker
-              accounts={available}
+            <PeopleTiles
+              accounts={accounts}
+              selected={selected}
               disabled={busy}
-              onAdd={(account) =>
+              // In a saved retro you can take yourself out too; only new ones keep you in.
+              me={undefined}
+              onToggle={(account, on) => {
+                if (on)
+                  void change
+                    .mutateAsync({
+                      query: addParticipant,
+                      variables: { sessionId, userId: account.id },
+                      field: "insertRetroSessionParticipants",
+                    })
+                    .catch(() => {});
+                else setRemoving(account);
+              }}
+            />
+          )}
+          {removing && (
+            <Confirmation
+              title={`Remove ${removing.displayName || removing.email}?`}
+              description={
+                removing.id === me
+                  ? "You'll lose this retro's board until you add yourself again. Your cards stay."
+                  : ended
+                    ? "They will lose access to this session and their cards. Their saved responses will remain visible to facilitators and enrolled participants."
+                    : "They will lose access to this session and their cards. Their saved responses will remain visible to facilitators."
+              }
+              label="Remove"
+              danger
+              onConfirm={() =>
                 change.mutateAsync({
-                  query: addParticipant,
-                  variables: { sessionId, userId: account.id },
-                  field: "insertRetroSessionParticipants",
+                  query: removeParticipant,
+                  variables: { sessionId, userId: removing.id },
+                  field: "deleteRetroSessionParticipants",
                 })
               }
+              onClose={() => {
+                const id = removing.id;
+                setRemoving(null);
+                // Back to the person's tile, wherever the dialog was opened from.
+                document.querySelector<HTMLElement>(`[data-person="${id}"]`)?.focus();
+              }}
             />
           )}
         </>
       )}
-    </section>
+    </SetupSection>
   );
 }

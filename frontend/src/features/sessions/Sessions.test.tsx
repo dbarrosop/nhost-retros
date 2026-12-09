@@ -440,7 +440,7 @@ describe("authorized retrospective workspace", () => {
   it("lets facilitators delete a retrospective that has questions", async () => {
     const app = setup(true, `/facilitate/${sessionId}`);
     const user = userEvent.setup();
-    await screen.findByRole("heading", { name: "October retrospective", level: 1 });
+    await screen.findByRole("heading", { name: "Edit retrospective", level: 1 });
     await user.click(screen.getByRole("button", { name: "Delete retrospective" }));
     const dialog = screen.getByRole("dialog", { name: "Delete this retrospective?" });
     expect(dialog).toHaveTextContent("cannot be undone");
@@ -457,15 +457,38 @@ describe("authorized retrospective workspace", () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole("link", { name: "New retrospective" }));
     await waitFor(() => expect(app.router.state.location.pathname).toBe("/facilitate/new"));
-    expect(await screen.findByLabelText("Name")).toHaveValue(retroName(["October retrospective"]));
-    expect(screen.getByText("Not saved yet")).toBeVisible();
+    expect(await screen.findByRole("textbox", { name: "Name" })).toHaveValue(
+      retroName(["October retrospective"]),
+    );
     // Everyone is selected by default.
-    expect(await screen.findByRole("list", { name: "Session participants" })).toHaveTextContent(
-      "Bob",
+    expect(await screen.findByRole("button", { name: /Bob/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
     );
     expect(screen.getByRole("button", { name: "Deselect all" })).toBeVisible();
     const crumbs = screen.getByRole("navigation", { name: "Breadcrumb" });
     await user.click(within(crumbs).getByRole("link", { name: "Retrospectives" }));
+    await waitFor(() => expect(app.router.state.location.pathname).toBe("/facilitate"));
+    expect(app.requests.some((r) => r.query.includes("mutation"))).toBe(false);
+    app.queries.clear();
+  });
+
+  it("asks before leaving a draft with changes, and stays when you cancel", async () => {
+    const app = setup(true, "/facilitate/new");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Delete question 2" }));
+    const crumbs = screen.getByRole("navigation", { name: "Breadcrumb" });
+    await user.click(within(crumbs).getByRole("link", { name: "Retrospectives" }));
+    const dialog = await screen.findByRole("dialog", { name: "Leave without saving?" });
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(app.router.state.location.pathname).toBe("/facilitate/new");
+    await user.click(within(crumbs).getByRole("link", { name: "Retrospectives" }));
+    await user.click(
+      within(await screen.findByRole("dialog", { name: "Leave without saving?" })).getByRole(
+        "button",
+        { name: "Leave" },
+      ),
+    );
     await waitFor(() => expect(app.router.state.location.pathname).toBe("/facilitate"));
     expect(app.requests.some((r) => r.query.includes("mutation"))).toBe(false);
     app.queries.clear();
@@ -481,7 +504,7 @@ describe("authorized retrospective workspace", () => {
     await user.type(field, "What made us proud?{Enter}");
     await user.click(screen.getByRole("button", { name: "Delete question 2" }));
     await user.type(screen.getByLabelText("Add a question", { exact: true }), "What next?{Enter}");
-    const name = screen.getByLabelText("Name");
+    const name = screen.getByRole("textbox", { name: "Name" });
     await user.clear(name);
     await user.type(name, "Team retro{Enter}");
     // Bob is in by default; deselecting and selecting again keeps him.
@@ -853,10 +876,10 @@ describe("authorized retrospective workspace", () => {
   it("places named icon actions beside titles and keeps editing and confirmation focus predictable", async () => {
     const app = setup(true, `/facilitate/${sessionId}`),
       user = userEvent.setup();
-    const heading = await screen.findByRole("heading", { name: "October retrospective", level: 1 });
+    const heading = await screen.findByRole("heading", { name: "Edit retrospective", level: 1 });
     const sessionActions = screen.getByRole("group", { name: "Session actions" });
     expect(sessionActions.closest(".setup-header")).toContainElement(heading);
-    expect(screen.getByLabelText("Name")).toHaveValue("October retrospective");
+    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("October retrospective");
     expect(
       within(screen.getByRole("navigation", { name: "Breadcrumb" })).getByText(
         "October retrospective",
@@ -872,8 +895,8 @@ describe("authorized retrospective workspace", () => {
     expect(questionActions.parentElement).toContainElement(questionHeading);
     expect(within(questionActions).queryByRole("link")).toBeNull();
     // Escape in the name puts the saved name back without saving.
-    await user.type(screen.getByLabelText("Name"), " draft{Escape}");
-    expect(screen.getByLabelText("Name")).toHaveValue("October retrospective");
+    await user.type(screen.getByRole("textbox", { name: "Name" }), " draft{Escape}");
+    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("October retrospective");
     // Questions edit in place; Escape backs out like Cancel.
     await user.click(within(questionActions).getByRole("button", { name: "Edit question 1" }));
     expect(screen.getByLabelText("Edit question 1", { exact: true })).toHaveFocus();
@@ -892,8 +915,8 @@ describe("authorized retrospective workspace", () => {
   it("sends explicit facilitator operations, validates text, and preserves dirty drafts across refetch/closure", async () => {
     const user = userEvent.setup();
     const app = setup(true, `/facilitate/${sessionId}`);
-    await screen.findByRole("heading", { name: "October retrospective", level: 1 });
-    const nameField = screen.getByLabelText("Name");
+    await screen.findByRole("heading", { name: "Edit retrospective", level: 1 });
+    const nameField = screen.getByRole("textbox", { name: "Name" });
     await user.clear(nameField);
     await user.type(nameField, "  New conversation  {Enter}");
     expect(

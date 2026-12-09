@@ -106,19 +106,21 @@ function setup(ended = false) {
 }
 
 describe("facilitator participant controls", () => {
-  it("shows participants openly and adds everyone with one click", async () => {
+  it("shows everyone as tiles and selects all with one click", async () => {
     const app = setup(),
       user = userEvent.setup();
-    await screen.findByText("No one yet.");
+    const people = await screen.findByRole("list", { name: "People" });
     const heading = screen.getByRole("heading", { name: /^Participants/ });
     expect(heading).toHaveTextContent("0");
-    expect(screen.getByRole("combobox", { name: "Add participant" })).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Add all" }));
-    await screen.findByRole("button", { name: "Remove alice@example.com" });
-    expect(screen.getByRole("button", { name: "Remove bob@example.com" })).toBeInTheDocument();
-    expect(heading).toHaveTextContent("2");
-    expect(screen.queryByRole("button", { name: "Add all" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("combobox", { name: "Add participant" })).not.toBeInTheDocument();
+    expect(within(people).getByRole("button", { name: /Alice Morgan/ })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    await user.click(screen.getByRole("button", { name: "Select all" }));
+    await waitFor(() => expect(heading).toHaveTextContent("2"));
+    for (const name of [/Alice Morgan/, /Bob Lee/])
+      expect(within(people).getByRole("button", { name })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("button", { name: "Select all" })).not.toBeInTheDocument();
     const mutations = app.requests.filter((r) => r.query.includes("mutation"));
     expect(mutations.map((r) => r.variables)).toEqual([
       {
@@ -131,51 +133,25 @@ describe("facilitator participant controls", () => {
     app.queries.clear();
   });
 
-  it.each([false, true])("adds and removes one participant (ended=%s)", async (ended) => {
+  it.each([false, true])("adds with a click and removes after asking (ended=%s)", async (ended) => {
     const app = setup(ended),
       user = userEvent.setup();
-    await screen.findByText("No one yet.");
-    const input = screen.getByRole("combobox", { name: "Add participant" });
-    await user.click(input);
-    expect(input.parentElement?.querySelector("svg.participant-search-chevron")).toHaveClass(
-      "disclosure-chevron",
-    );
-    expect(screen.getAllByRole("option")).toHaveLength(2);
-    const option = screen.getByRole("option", { name: /Alice Morgan/ });
-    expect(option).toHaveClass("popup-item");
-    expect(option.closest(".popup-panel")).toHaveClass("participant-options-panel");
-    expect(
-      within(screen.getByRole("option", { name: /Alice Morgan/ })).getByText("AM"),
-    ).toHaveAttribute("aria-hidden", "true");
-    await user.type(input, "mOrGaN");
-    expect(screen.getAllByRole("option")).toHaveLength(1);
-    await user.click(screen.getByRole("option", { name: /Alice Morgan/ }));
-    const remove = await screen.findByRole("button", { name: "Remove alice@example.com" });
-    expect(within(remove).getByText("Remove alice@example.com")).toHaveClass("sr-only");
-    expect(remove.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
-    expect(remove).toHaveAttribute("title", "Remove alice@example.com");
-    expect(
-      within(screen.getByRole("list", { name: "Session participants" })).getByText("AM"),
-    ).toHaveAttribute("aria-hidden", "true");
-    expect(input).toHaveValue("");
-    expect(input).toHaveFocus();
-    await user.click(input);
-    expect(screen.queryByRole("option", { name: /Alice Morgan/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("option", { name: /Bob Lee/ })).toBeVisible();
-    await user.click(remove);
+    const alice = await screen.findByRole("button", { name: /Alice Morgan/ });
+    expect(within(alice).getByText("AM")).toHaveAttribute("aria-hidden", "true");
+    await user.click(alice);
+    await waitFor(() => expect(alice).toHaveAttribute("aria-pressed", "true"));
+    await user.click(alice);
     expect(screen.getByRole("dialog")).toHaveTextContent(
       ended
         ? "They will lose access to this session and their cards. Their saved responses will remain visible to facilitators and enrolled participants."
         : "They will lose access to this session and their cards. Their saved responses will remain visible to facilitators.",
     );
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
-    expect(remove).toHaveFocus();
-    await user.click(remove);
-    await user.click(
-      within(screen.getByRole("dialog")).getByRole("button", { name: "Remove alice@example.com" }),
-    );
-    await screen.findByText("No one yet.");
-    expect(screen.getByRole("heading", { name: /^Participants/ })).toHaveFocus();
+    expect(alice).toHaveAttribute("aria-pressed", "true");
+    expect(alice).toHaveFocus();
+    await user.click(alice);
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(alice).toHaveAttribute("aria-pressed", "false"));
     expect(app.requests.every((r) => r.role === "facilitator")).toBe(true);
     const mutations = app.requests.filter((r) => r.query.includes("mutation"));
     expect(mutations.map((r) => r.variables)).toEqual([
@@ -186,84 +162,26 @@ describe("facilitator participant controls", () => {
     app.queries.clear();
   });
 
-  it("filters by email and supports arrow keys, Escape and Enter without leaving the input", async () => {
+  it("sanitizes a failed removal and clears a revoked roster", async () => {
     const app = setup(),
       user = userEvent.setup();
-    await screen.findByText("No one yet.");
-    const input = screen.getByRole("combobox", { name: "Add participant" });
-    await user.click(input);
-    await user.keyboard("{ArrowDown}");
-    const first = screen.getByRole("option", { name: /Alice Morgan/ });
-    expect(input).toHaveAttribute("aria-activedescendant", first.id);
-    await user.keyboard("{ArrowDown}");
-    expect(input).toHaveAttribute(
-      "aria-activedescendant",
-      screen.getByRole("option", { name: /Bob Lee/ }).id,
-    );
-    await user.keyboard("{Escape}");
-    expect(input).toHaveAttribute("aria-expanded", "false");
-    expect(input).toHaveFocus();
-    await user.type(input, "BOB@");
-    expect(screen.getAllByRole("option")).toHaveLength(1);
-    await user.keyboard("{ArrowUp}{Enter}");
-    await screen.findByRole("button", { name: "Remove bob@example.com" });
-    expect(input).toHaveValue("");
-    expect(input).toHaveAttribute("aria-expanded", "false");
-    expect(app.requests.filter((r) => r.query.includes("mutation"))).toHaveLength(1);
-    app.queries.clear();
-  });
-
-  it("does not submit arbitrary text and closes when focus leaves the picker", async () => {
-    const app = setup(),
-      user = userEvent.setup();
-    await screen.findByText("No one yet.");
-    const input = screen.getByRole("combobox", { name: "Add participant" });
-    await user.type(input, "not-an-account");
-    expect(screen.getByText("No matching participants.")).toBeVisible();
-    expect(screen.queryAllByRole("option")).toHaveLength(0);
-    await user.keyboard("{Enter}");
-    expect(app.requests.some((r) => r.query.includes("mutation"))).toBe(false);
-    await user.tab();
-    expect(input).toHaveAttribute("aria-expanded", "false");
-    app.queries.clear();
-  });
-
-  it("guards duplicate selection while an add is pending", async () => {
-    const app = setup(),
-      user = userEvent.setup();
-    await screen.findByText("No one yet.");
-    const release = app.hold();
-    const input = screen.getByRole("combobox", { name: "Add participant" });
-    await user.click(input);
-    await user.click(screen.getByRole("option", { name: /Alice Morgan/ }));
-    expect(input).toHaveAttribute("aria-disabled", "true");
-    expect(screen.getByRole("option", { name: /Alice Morgan/ })).toBeDisabled();
-    await user.keyboard("{Enter}");
-    expect(app.requests.filter((r) => r.query.includes("mutation"))).toHaveLength(1);
-    await act(async () => release());
-    await screen.findByRole("button", { name: "Remove alice@example.com" });
-    app.queries.clear();
-  });
-
-  it("retains a failed search, sanitizes errors and clears a revoked roster", async () => {
-    const app = setup(),
-      user = userEvent.setup();
-    await screen.findByText("No one yet.");
+    const alice = await screen.findByRole("button", { name: /Alice Morgan/ });
+    await user.click(alice);
+    await waitFor(() => expect(alice).toHaveAttribute("aria-pressed", "true"));
     app.fail();
-    const input = screen.getByRole("combobox", { name: "Add participant" });
-    await user.type(input, "Alice");
-    await user.click(screen.getByRole("option", { name: /Alice Morgan/ }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(changeFailed);
-    expect(input).toHaveValue("Alice");
+    await user.click(alice);
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove" }));
+    expect(await within(screen.getByRole("dialog")).findByRole("alert")).toHaveTextContent(
+      changeFailed,
+    );
     expect(screen.queryByText("private database detail")).not.toBeInTheDocument();
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
     app.revoke();
     await act(async () => {
       await app.queries.invalidateQueries();
     });
-    await waitFor(() =>
-      expect(screen.queryByRole("combobox", { name: "Add participant" })).not.toBeInTheDocument(),
-    );
-    expect(screen.queryByText(/alice@example.com/)).not.toBeInTheDocument();
+    expect(await screen.findByText("Session unavailable.")).toBeVisible();
+    expect(screen.queryByRole("list", { name: "People" })).not.toBeInTheDocument();
     app.queries.clear();
   });
 });

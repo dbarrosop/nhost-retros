@@ -2887,8 +2887,10 @@ dialog .dialog-description {
   color: hsl(var(--foreground));
 }
 
-/* Retro setup: name, questions and people, then Save on to the board. */
+/* Retro setup (new and edit): one column, three sections, Save at the end. */
 .setup-page {
+  max-width: 46rem;
+  margin: 0 auto;
   padding-top: 1rem;
 }
 .setup-back {
@@ -2896,61 +2898,12 @@ dialog .dialog-description {
   margin-bottom: 1.25rem;
   font-size: 0.85rem;
 }
-.setup-header {
-  display: flex;
-  align-items: flex-start;
-  gap: 1rem;
-  margin-bottom: 2rem;
-}
-.setup-title {
-  flex: 1;
-  min-width: 0;
-}
-.setup-title h1 {
-  margin: 0;
-  font-size: clamp(1.75rem, 3vw, 2.25rem);
-  line-height: 1.2;
-  letter-spacing: -0.02em;
-  overflow-wrap: anywhere;
-}
-.setup-title .text-form {
-  max-width: 36rem;
-}
-.setup-title .session-meta {
-  margin-top: 0.5rem;
-}
-.setup-header .title-actions {
-  margin-top: 0.35rem;
-}
-.setup-card {
-  padding: 1.25rem;
-  border: 1px solid hsl(var(--border));
-  border-radius: 8px;
-}
-.setup-card h2,
-.participants-panel h2 {
-  margin: 0 0 0.5rem;
-  font-size: 0.95rem;
-  font-weight: 500;
-}
-.setup-card .question-list {
-  margin: 0;
-}
-.setup-footer {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 1.5rem;
-}
-.setup-footer .primary-link {
-  min-width: 7rem;
-  justify-content: center;
-}
 .setup-breadcrumb ol {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
-  margin: 0 0 1.5rem;
+  margin: 0 0 1.25rem;
   padding: 0;
   list-style: none;
   color: hsl(var(--muted-foreground));
@@ -2961,36 +2914,201 @@ dialog .dialog-description {
   margin-right: 0.5rem;
   color: hsl(var(--input));
 }
-.setup-breadcrumb a:hover {
-  color: hsl(var(--foreground));
-}
+.setup-breadcrumb a:hover,
 .setup-breadcrumb [aria-current] {
   color: hsl(var(--foreground));
 }
-.name-field {
-  display: grid;
-  gap: 0.4rem;
-  max-width: 32rem;
+.setup-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.75rem;
 }
-.name-field .small-label {
+.setup-header h1 {
   margin: 0;
+  font-size: clamp(1.75rem, 3vw, 2.25rem);
+  line-height: 1.2;
+  letter-spacing: -0.02em;
 }
-.name-field input {
-  height: 44px;
-  padding: 0 0.85rem;
+.setup-sections {
+  display: grid;
+  gap: 1rem;
+}
+.setup-section {
+  padding: 1.5rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: 10px;
+}
+.setup-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 1.75rem;
+  margin-bottom: 1rem;
+}
+.setup-section-head h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.name-input {
+  width: 100%;
+  height: 52px;
+  padding: 0 1rem;
   border: 1px solid hsl(var(--input));
-  border-radius: 6px;
+  border-radius: 8px;
   background: transparent;
   color: hsl(var(--foreground));
   font: inherit;
-  font-size: 1.1rem;
+  font-size: 1.25rem;
   font-weight: 500;
 }
-.name-field input:focus-visible {
+.name-input:focus-visible {
   outline: none;
   border-color: hsl(var(--primary));
   box-shadow: 0 0 0 3px hsl(var(--primary) / 0.25);
 }
-.name-field input:disabled {
+.name-input:disabled {
   opacity: 0.7;
+}
+.question-tiles {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.question-tile {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 52px;
+  padding: 0.35rem 0.4rem 0.35rem 0.75rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: 8px;
+  background: hsl(var(--muted) / 0.25);
+  transition: border-color 120ms;
+}
+.question-tile:hover {
+  border-color: hsl(var(--foreground) / 0.15);
+}
+.question-tile-text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 400;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.question-tile-edit {
+  flex: 1;
+  min-width: 0;
+}
+.question-tile .title-actions .icon-button {
+  flex-basis: 36px;
+  width: 36px;
+  height: 36px;
+}
+.question-add {
+  margin-top: 0.75rem;
+}
+.people-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr));
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* Card selector: quiet at rest, blue border when picked. */
+.person-tile {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  height: 48px;
+  padding: 0 0.75rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: 8px;
+  background: hsl(var(--muted) / 0.1);
+  color: hsl(var(--muted-foreground));
+  font: inherit;
+  font-size: 0.875rem;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 120ms,
+    background-color 120ms;
+}
+.person-tile:hover:not(:disabled) {
+  border-color: hsl(var(--primary) / 0.5);
+  background: hsl(var(--muted) / 0.2);
+}
+.person-tile[aria-pressed="true"] {
+  border-color: hsl(var(--primary));
+  color: hsl(var(--foreground));
+}
+.person-tile[aria-pressed="false"] .participant-avatar {
+  opacity: 0.5;
+}
+.person-tile:disabled {
+  cursor: default;
+}
+/* You're always in a retro you create: shown picked, not faded. */
+.person-tile:disabled[aria-pressed="true"] {
+  opacity: 1;
+}
+.person-tile-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.person-tile-check {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 1.1rem;
+  height: 1.1rem;
+  border: 1px solid hsl(var(--input));
+  border-radius: 50%;
+  font-size: 0.65rem;
+}
+.person-tile[aria-pressed="true"] .person-tile-check {
+  border-color: hsl(var(--primary));
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+}
+.person-tile-you {
+  color: hsl(var(--muted-foreground));
+  font-size: 0.75rem;
+}
+.setup-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 1rem;
+  margin-top: 1.25rem;
+  padding: 1rem 0;
+  background: hsl(var(--background));
+}
+.setup-footer .primary-link {
+  min-width: 7rem;
+  justify-content: center;
+}
+.setup-footer [role="alert"] {
+  margin: 0;
+}
+.primary-link.danger-button {
+  background: hsl(var(--destructive));
+  color: hsl(var(--primary-foreground));
+  text-shadow: none;
 }

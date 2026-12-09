@@ -42,6 +42,7 @@ export function TextForm({
   failureMessage = changeFailed,
   blocked = false,
   draftKey = label,
+  secondary = false,
 }: {
   label: string;
   maximum: number;
@@ -58,6 +59,8 @@ export function TextForm({
   failureMessage?: string;
   blocked?: boolean;
   draftKey?: string;
+  /** A quiet submit button, for forms that aren't the page's main action. */
+  secondary?: boolean;
 }) {
   const id = useId();
   useEffect(() => {
@@ -135,7 +138,7 @@ export function TextForm({
       )}
       <div className="action-row">
         <button
-          className="primary-link"
+          className={secondary ? "secondary-button" : "primary-link"}
           disabled={disabled}
           aria-disabled={pending || blocked}
           type="submit"
@@ -221,20 +224,22 @@ export function ConfirmAction({
     </>
   );
 }
-function Confirmation({
+export function Confirmation({
   title,
   description,
   label,
-  disabled,
-  failureMessage,
+  disabled = false,
+  failureMessage = changeFailed,
+  danger = false,
   onConfirm,
   onClose,
 }: {
   title: string;
   description: string;
   label: string;
-  disabled: boolean;
-  failureMessage: string;
+  disabled?: boolean;
+  failureMessage?: string;
+  danger?: boolean;
   onConfirm: () => Promise<unknown>;
   onClose: (confirmed: boolean) => void;
 }) {
@@ -281,7 +286,7 @@ function Confirmation({
           Cancel
         </button>
         <button
-          className="primary-link"
+          className={danger ? "primary-link danger-button" : "primary-link"}
           type="button"
           disabled={pending || disabled}
           onClick={async () => {

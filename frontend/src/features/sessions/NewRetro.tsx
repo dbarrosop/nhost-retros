@@ -1,26 +1,33 @@
-import { useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
-import { IconButton } from "../../components/IconButton";
-import { ParticipantAvatar } from "../../components/ParticipantAvatar";
+import { useBlocker, useNavigate } from "@tanstack/react-router";
+import { useRef, useState } from "react";
 import { useAuth } from "../../lib/auth";
 import { changeFailed, useRetroApi, useRetroQuery } from "../../lib/retro-api";
 import { addQuestion } from "../questions/api";
 import { useSessions } from "./api";
-import { TextForm } from "./controls";
+import { Confirmation } from "./controls";
 import { createSession, deleteSession, templateQuestions } from "./facilitator-api";
-import { ParticipantPicker } from "./ParticipantPicker";
 import { addParticipants, type ParticipantAccount } from "./participants-api";
-import { NameField, retroName, SetupBreadcrumb } from "./SetupParts";
+import {
+  NameInput,
+  PeopleTiles,
+  QuestionTiles,
+  retroName,
+  SetupPage,
+  SetupSection,
+} from "./SetupParts";
 
 const accountsQuery = `query ParticipantAccounts {
   retroParticipantAccounts(order_by: [{displayName: asc}, {email: asc}]) { id displayName email }
 }`;
 
-/** A new retro lives only on this page until Save: leaving it creates nothing. */
+const template = templateQuestions.map((text, index) => ({ key: `t${index}`, text }));
+
+/** A new retro lives only on this page until Save: leaving it creates nothing,
+ * and leaving after changing something asks first. */
 export function NewRetro() {
   const api = useRetroApi("facilitator");
-  const me = useAuth().session?.user?.id;
   const navigate = useNavigate();
+  const me = useAuth().session?.user?.id;
   const sessions = useSessions("facilitator");
   const accounts = useRetroQuery<{ retroParticipantAccounts: ParticipantAccount[] }>(
     "facilitator",
@@ -28,24 +35,31 @@ export function NewRetro() {
     accountsQuery,
   );
   const [name, setName] = useState<string | null>(null);
-  const [questions, setQuestions] = useState(() =>
-    templateQuestions.map((text, index) => ({ key: index, text })),
-  );
-  const [editing, setEditing] = useState<number | null>(null);
+  const [questions, setQuestions] = useState(template);
   // Everyone is in by default; the facilitator takes people out.
   const [left, setLeft] = useState<Set<string>>(() => new Set());
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
-  const title =
-    name ?? retroName(sessions.data?.retroSessions.map((session) => session.name) ?? []);
-  const others = (accounts.data?.retroParticipantAccounts ?? []).filter(
-    (account) => account.id !== me,
+  const saved = useRef(false);
+  const nextKey = useRef(0);
+
+  const suggested = retroName(sessions.data?.retroSessions.map((session) => session.name) ?? []);
+  const title = name?.trim() || suggested;
+  const everyone = accounts.data?.retroParticipantAccounts ?? [];
+  const others = everyone.filter((account) => account.id !== me);
+  const selected = new Set(
+    everyone.filter((account) => account.id === me || !left.has(account.id)).map((a) => a.id),
   );
-  const people = others.filter((account) => !left.has(account.id));
-  const available = others.filter((account) => left.has(account.id));
-  const leave = (ids: string[]) => setLeft((set) => new Set([...set, ...ids]));
-  const bringBack = (ids: string[]) =>
-    setLeft((set) => new Set([...set].filter((id) => !ids.includes(id))));
+  const dirty =
+    name !== null ||
+    left.size > 0 ||
+    questions.length !== template.length ||
+    questions.some((question, index) => question.text !== template[index]?.text);
+  const blocker = useBlocker({
+    shouldBlockFn: () => dirty && !saved.current,
+    enableBeforeUnload: () => dirty && !saved.current,
+    withResolver: true,
+  });
 
   const save = async () => {
     setSaving(true);
@@ -60,13 +74,13 @@ export function NewRetro() {
       // One at a time, so they keep their order.
       for (const question of questions)
         await api.request(addQuestion, { sessionId, text: question.text });
-      // You're always in a retro you create, so its board opens for you.
-      const members = new Set([...(me ? [me] : []), ...people.map((person) => person.id)]);
+      const members = new Set([...(me ? [me] : []), ...selected]);
       if (members.size > 0)
         await api.request(addParticipants, {
           objects: [...members].map((userId) => ({ sessionId, userId })),
         });
       await api.invalidate();
+      saved.current = true;
       await navigate({ to: "/sessions/$sessionId", params: { sessionId } });
     } catch {
       // Don't leave half a retro behind.
@@ -77,169 +91,102 @@ export function NewRetro() {
   };
 
   return (
-    <div className="setup-page">
-      <SetupBreadcrumb name={title} />
-      <header className="setup-header">
-        <div className="setup-title">
-          <h1 id="session-title" className="sr-only" tabIndex={-1}>
-            {title}
-          </h1>
-          <NameField key={title} value={title} onCommit={setName} />
-          <p className="session-meta">
-            <span className="session-state ended">Not saved yet</span>
-          </p>
-        </div>
-      </header>
-      <div className="session-layout">
-        <section className="questions-section setup-card" aria-labelledby="questions-title">
-          <h2 id="questions-title">
-            Questions
-            {questions.length > 0 && <span className="count-badge">{questions.length}</span>}
-          </h2>
-          <ol className="question-list">
-            {questions.map((question, index) => (
-              <li
-                key={question.key}
-                className={`question-item${editing === question.key ? " editing" : ""}`}
-              >
-                <span className="question-number" aria-hidden="true">
-                  {index + 1}
-                </span>
-                {editing === question.key ? (
-                  <div className="question-content">
-                    <TextForm
-                      label={`Edit question ${index + 1}`}
-                      draftKey={`new-question:${question.key}`}
-                      initial={question.text}
-                      inline
-                      maximum={500}
-                      submit="Save"
-                      focusOnMount
-                      onCancel={() => setEditing(null)}
-                      onSave={async (text) => {
-                        setQuestions((list) =>
-                          list.map((q) => (q.key === question.key ? { ...q, text } : q)),
-                        );
-                        setEditing(null);
-                      }}
-                    />
-                  </div>
-                ) : (
-                  <>
-                    <h3 className="question-content">{question.text}</h3>
-                    <fieldset
-                      className="title-actions"
-                      aria-label={`Actions for question ${index + 1}`}
-                    >
-                      <IconButton
-                        label={`Edit question ${index + 1}`}
-                        icon="edit"
-                        onClick={() => setEditing(question.key)}
-                      />
-                      <IconButton
-                        label={`Delete question ${index + 1}`}
-                        icon="delete"
-                        danger
-                        onClick={() =>
-                          setQuestions((list) => list.filter((q) => q.key !== question.key))
-                        }
-                      />
-                    </fieldset>
-                  </>
-                )}
-              </li>
-            ))}
-          </ol>
-          <div className="add-question">
-            <TextForm
-              label="Add a question"
-              draftKey="New retro question"
-              inline
-              maximum={500}
-              submit="Add"
-              onSave={async (text) => {
-                setQuestions((list) => [
-                  ...list,
-                  { key: Math.max(-1, ...list.map((q) => q.key)) + 1, text },
-                ]);
-              }}
-            />
-          </div>
-        </section>
-        <section className="participants-panel" aria-labelledby="new-participants-title">
-          <div className="participants-header">
-            <h2 id="new-participants-title">
-              Participants
-              <span className="count-badge">{people.length}</span>
-            </h2>
-            {people.length > 0 ? (
-              <button
-                className="add-all-button"
-                type="button"
-                onClick={() => leave(people.map((person) => person.id))}
-              >
-                Deselect all
-              </button>
-            ) : (
-              available.length > 0 && (
-                <button
-                  className="add-all-button"
-                  type="button"
-                  onClick={() => bringBack(available.map((account) => account.id))}
-                >
-                  Select all
-                </button>
-              )
-            )}
-          </div>
-          {people.length === 0 ? (
-            <p className="field-hint">Only you.</p>
+    <SetupPage
+      crumb={title}
+      title="New retrospective"
+      footer={
+        <>
+          {failed && <p role="alert">{changeFailed}</p>}
+          <button
+            type="button"
+            className="primary-link"
+            aria-label="Save and open board"
+            disabled={saving || !sessions.data}
+            onClick={() => void save()}
+          >
+            {saving ? "Saving…" : "Save"}
+          </button>
+        </>
+      }
+    >
+      <SetupSection title="Name">
+        {(id) => (
+          <NameInput
+            key={sessions.data ? "ready" : "loading"}
+            labelledBy={id}
+            value={name ?? suggested}
+            onChange={setName}
+          />
+        )}
+      </SetupSection>
+      <SetupSection title="Questions" count={questions.length}>
+        {() => (
+          <QuestionTiles
+            draftPrefix="new-retro"
+            items={questions}
+            onAdd={async (text) => {
+              nextKey.current += 1;
+              setQuestions((list) => [...list, { key: `n${nextKey.current}`, text }]);
+            }}
+            onEdit={async (key, text) =>
+              setQuestions((list) => list.map((q) => (q.key === key ? { ...q, text } : q)))
+            }
+            onDelete={async (key) => setQuestions((list) => list.filter((q) => q.key !== key))}
+          />
+        )}
+      </SetupSection>
+      <SetupSection
+        title="Participants"
+        count={selected.size}
+        aside={
+          others.length > 0 &&
+          (others.some((account) => !left.has(account.id)) ? (
+            <button
+              className="add-all-button"
+              type="button"
+              onClick={() => setLeft(new Set(others.map((account) => account.id)))}
+            >
+              Deselect all
+            </button>
           ) : (
-            <ul className="participant-list" aria-label="Session participants">
-              {people.map((person) => {
-                const label = person.displayName || person.email;
-                return (
-                  <li key={person.id}>
-                    <div className="participant-identity">
-                      <ParticipantAvatar name={label} />
-                      <span className="participant-label">
-                        <span className="participant-name" title={person.email}>
-                          {label}
-                        </span>
-                      </span>
-                    </div>
-                    <IconButton
-                      label={`Remove ${person.email}`}
-                      icon="close"
-                      danger
-                      onClick={() => leave([person.id])}
-                    />
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          {available.length > 0 && (
-            <ParticipantPicker
-              accounts={available}
-              disabled={false}
-              onAdd={async (account) => bringBack([account.id])}
+            <button className="add-all-button" type="button" onClick={() => setLeft(new Set())}>
+              Select all
+            </button>
+          ))
+        }
+      >
+        {() =>
+          accounts.isPending ? (
+            <p className="field-hint">Loading people…</p>
+          ) : (
+            <PeopleTiles
+              accounts={everyone}
+              selected={selected}
+              me={me}
+              onToggle={(account, on) =>
+                setLeft((set) => {
+                  const next = new Set(set);
+                  if (on) next.delete(account.id);
+                  else next.add(account.id);
+                  return next;
+                })
+              }
             />
-          )}
-        </section>
-      </div>
-      {failed && <p role="alert">{changeFailed}</p>}
-      <footer className="setup-footer">
-        <button
-          type="button"
-          className="primary-link"
-          aria-label="Save and open board"
-          disabled={saving || !sessions.data}
-          onClick={() => void save()}
-        >
-          {saving ? "Saving…" : "Save"}
-        </button>
-      </footer>
-    </div>
+          )
+        }
+      </SetupSection>
+      {blocker.status === "blocked" && (
+        <Confirmation
+          title="Leave without saving?"
+          description="This retro hasn't been created yet. If you leave now, your changes are lost."
+          label="Leave"
+          danger
+          onConfirm={async () => blocker.proceed()}
+          onClose={(confirmed) => {
+            if (!confirmed) blocker.reset();
+          }}
+        />
+      )}
+    </SetupPage>
   );
 }
