@@ -70,6 +70,10 @@ beforeEach(async () => {
   });
   mkdirSync(join(state, "project"));
   writeFileSync(
+    join(fake.repo, "backend/run-ai.toml"),
+    '[[environment]]\nname = "AGENT_PROVIDERS"\nvalue = "[]"\n[[ports]]\nport = 8090\npublish = true\n',
+  );
+  writeFileSync(
     join(fake.repo, "backend/nhost/metadata/databases/default/tables/tables.yaml"),
     "[]\n",
   );
@@ -128,7 +132,8 @@ beforeEach(async () => {
   database = service("postgres", 5432, target.postgresPort);
   proxy = service("traefik", target.httpPort, target.httpPort);
   fake.command.mockImplementation((file: string, args: string[]) => {
-    if (file === "nhost" && args[0] === "--version") return "nhost 1.51.2";
+    if (file === "nhost" && args[0] === "up" && args[1] === "--help")
+      return "--run-service-healthcheck";
     if (file === "docker" && args[0] === "context")
       return JSON.stringify([
         { Name: "default", Endpoints: { docker: { Host: "unix:///var/run/docker.sock" } } },

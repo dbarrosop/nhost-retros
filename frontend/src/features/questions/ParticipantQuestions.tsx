@@ -116,6 +116,7 @@ export function ParticipantQuestions({
       <Answers
         key={question.id}
         questionId={question.id}
+        sessionId={question.sessionId}
         number={index + 1}
         ended={ended}
         readOnly={readOnly}

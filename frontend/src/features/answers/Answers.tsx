@@ -3,6 +3,7 @@ import { IconButton } from "../../components/IconButton";
 import { useAuth } from "../../lib/auth";
 import { useDrafts } from "../../lib/drafts";
 import { readFailed, useRetroQuery } from "../../lib/retro-api";
+import { RetroChat } from "../ai/RetroChat";
 import { ConfirmAction, TextForm, useChange } from "../sessions/controls";
 import {
   type Answer,
@@ -15,11 +16,13 @@ import {
 
 export function Answers({
   questionId,
+  sessionId,
   number,
   ended,
   readOnly,
 }: {
   questionId: string;
+  sessionId: string;
   number: number;
   ended: boolean;
   readOnly: boolean;
@@ -33,6 +36,7 @@ export function Answers({
   const drafts = useDrafts();
   const draftKey = `new-answer:${questionId}`;
   const [dirty, setDirty] = useState(() => Boolean(drafts?.get(draftKey)));
+  const [suggestion, setSuggestion] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
   const locked = ended || readOnly || query.isError || query.isPending;
   return (
@@ -69,9 +73,27 @@ export function Answers({
           />
         ))}
       </div>
+      {!ended && (
+        <RetroChat
+          appRole="user"
+          sessionId={sessionId}
+          questionId={questionId}
+          disabled={locked}
+          draftBlocked={dirty}
+          onDraft={(text) => {
+            if (dirty || locked) return;
+            drafts?.set(draftKey, text);
+            setSuggestion(text);
+            setDirty(true);
+          }}
+        />
+      )}
       {(!ended || dirty) && (
         <div className="answer-composer">
           <TextForm
+            key={suggestion}
+            initial={suggestion}
+            focusOnMount={!!suggestion}
             draftKey={draftKey}
             label={`New card for question ${number}`}
             multiline
@@ -85,6 +107,7 @@ export function Answers({
                 variables: { questionId, text },
                 field: "insertRetroAnswers",
               });
+              setSuggestion("");
               setDirty(false);
             }}
           />

@@ -1,0 +1,245 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DraftProvider } from "../../lib/drafts";
+import { createQueryClient } from "../../lib/query-client";
+import { Answers } from "../answers/Answers";
+import agents from "./agents.json";
+import { minimalBoardContext } from "./api";
+import { RetroChat } from "./RetroChat";
+
+vi.hoisted(() => {
+  vi.stubEnv("VITE_NHOST_SUBDOMAIN", "local");
+  vi.stubEnv("VITE_NHOST_REGION", "local");
+  vi.stubEnv("VITE_NHOST_GRAPHQL_URL", "");
+  vi.stubEnv("VITE_RETRO_AI_URL", "");
+  vi.stubEnv("VITE_RETRO_AI_GRAPHQL_URL", "");
+});
+vi.mock("../../lib/auth", () => {
+  const data = new AbortController();
+  const snapshot = {
+    generation: 1,
+    canQuery: true,
+    session: { accessToken: "unit-token", user: { id: "alice", roles: ["user", "facilitator"] } },
+  };
+  const store = { getSnapshot: () => snapshot, getDataSignal: () => data.signal };
+  return { useAuth: () => ({ ...snapshot, store }) };
+});
+
+const chatId = "aafe0010-b5ab-4bfc-a24c-45bc4a7fe955";
+const question = "What helped the team?";
+
+function setup(
+  role: "user" | "facilitator",
+  settings: { complete?: boolean; board?: boolean } = {},
+) {
+  const requests: {
+    url: string;
+    query?: string;
+    variables?: object;
+    message?: string;
+    role: string | null;
+  }[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, options: RequestInit) => {
+      const body = JSON.parse(String(options.body));
+      const headers = new Headers(options.headers);
+      expect(headers.get("authorization")).toBe("Bearer unit-token");
+      requests.push({ ...body, url, role: headers.get("x-hasura-role") });
+      if (url === `http://localhost:8090/v1/agents/sessions/${chatId}/messages`) {
+        expect(options.redirect).toBe("error");
+        expect(options.credentials).toBe("omit");
+        return new Response(
+          "event: content_delta\ndata: Pairing helped \n\nevent: content_delta\ndata: me unblock reviews.\n\n" +
+            (settings.complete === false ? "" : "event: done\ndata:\n\n"),
+          { headers: { "content-type": "text/event-stream" } },
+        );
+      }
+      if (body.query.includes("query MyAnswers"))
+        return Response.json({ data: { retroAnswers: [] } });
+      if (body.query.includes("RetroCoachQuestion"))
+        return Response.json({ data: { retroQuestions: [{ text: question }] } });
+      if (body.query.includes("RetroFacilitationContext"))
+        return Response.json({
+          data: {
+            retroQuestions:
+              settings.board === false
+                ? []
+                : [
+                    {
+                      text: question,
+                      topics: [{ id: "internal-id", name: "Pairing" }],
+                      answers: [
+                        {
+                          text: "Pair more often",
+                          assignment: { topicId: "internal-id" },
+                          author: { email: "hidden@example.test" },
+                        },
+                      ],
+                      followUps: [
+                        { action: "Try a weekly pairing hour", ticketUrl: "https://private.test" },
+                      ],
+                    },
+                  ],
+          },
+        });
+      if (body.query.includes("mutation insertAgentSession"))
+        return Response.json({ data: { insertAiAgentSession: { id: chatId } } });
+      if (body.query.includes("query getAgentSession")) {
+        return Response.json({
+          data: {
+            aiAgentSession: {
+              id: chatId,
+              agentID: agents[role],
+              userID: "alice",
+              agentMessages: [
+                {
+                  id: "old-turn",
+                  role: "user",
+                  content: JSON.stringify({
+                    retroChat: 1,
+                    message: "Earlier reflection",
+                    context: "Do not render this snapshot",
+                  }),
+                },
+              ],
+            },
+          },
+        });
+      }
+      if (body.query.includes("mutation DeleteRetroChat"))
+        return Response.json({ data: { deleteAiAgentSession: { id: chatId } } });
+      return Response.json({ errors: [{ message: "private upstream details" }] });
+    }),
+  );
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <DraftProvider>
+        {role === "user" ? (
+          <Answers
+            sessionId="retro"
+            questionId="question"
+            number={1}
+            ended={false}
+            readOnly={false}
+          />
+        ) : (
+          <RetroChat appRole="facilitator" sessionId="retro" questionId="question" />
+        )}
+      </DraftProvider>
+    </QueryClientProvider>,
+  );
+  return requests;
+}
+
+async function send() {
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Open assistant chat" }));
+  await user.type(screen.getByLabelText("Message the assistant"), "Help me reflect");
+  await user.click(screen.getByRole("button", { name: "Send message" }));
+  return user;
+}
+
+beforeEach(() => sessionStorage.clear());
+afterEach(() => vi.unstubAllGlobals());
+
+describe("retro AI chat", () => {
+  it("streams participant guidance and copies it into an unsaved card", async () => {
+    const requests = setup("user");
+    const user = await send();
+    const draft = await screen.findByRole("button", { name: "Use as card draft" });
+    await user.click(draft);
+    expect(screen.getByLabelText("New card for question 1")).toHaveValue(
+      "Pairing helped me unblock reviews.",
+    );
+    const call = requests.find(({ message }) => message);
+    expect(call?.url).toBe(`http://localhost:8090/v1/agents/sessions/${chatId}/messages`);
+    expect(call?.role).toBe("user");
+    expect(JSON.parse(call?.message ?? "")).toEqual({
+      retroChat: 1,
+      message: "Help me reflect",
+      context: { question },
+    });
+    expect(
+      requests.find(({ query }) => query?.includes("mutation insertAgentSession")),
+    ).toMatchObject({
+      url: "https://local.hasura.local.nhost.run/v1/graphql",
+      variables: { object: { agentID: agents.user } },
+    });
+    expect(requests.some(({ query }) => query?.includes("mutation AddAnswer"))).toBe(false);
+  });
+
+  it("shares only the displayed question’s bounded text snapshot in facilitator mode", async () => {
+    const requests = setup("facilitator");
+    await send();
+    await screen.findByText("Pairing helped me unblock reviews.");
+    const call = requests.find(({ message }) => message);
+    expect(call?.role).toBe("facilitator");
+    expect(JSON.parse(call?.message ?? "")).toMatchObject({
+      context: {
+        question,
+        cards: [{ ref: "Card 1", text: "Pair more often", theme: "Pairing" }],
+        themes: ["Pairing"],
+        followUps: ["Try a weekly pairing hour"],
+      },
+    });
+    expect(call?.message).not.toMatch(/hidden@example|internal-id|private\.test/);
+    expect(
+      requests.find(({ query }) => query?.includes("mutation insertAgentSession"))?.variables,
+    ).toEqual({ object: { agentID: agents.facilitator } });
+    expect(screen.queryByRole("button", { name: "Use as card draft" })).not.toBeInTheDocument();
+  });
+
+  it("does not contact the agent after losing access to the board", async () => {
+    const requests = setup("facilitator", { board: false });
+    await send();
+    await screen.findByRole("alert");
+    expect(requests.some(({ message }) => message)).toBe(false);
+    expect(screen.getByLabelText("Message the assistant")).toHaveValue("Help me reflect");
+  });
+
+  it("resumes the saved conversation without rendering its context, and can delete it", async () => {
+    const key = "retro-ai:alice:user:retro:question";
+    sessionStorage.setItem(key, chatId);
+    const requests = setup("user");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Open assistant chat" }));
+    await screen.findByText("Earlier reflection");
+    expect(screen.queryByText(/Do not render this snapshot/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Delete chat" }));
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Delete chat" }),
+    );
+    await waitFor(() => expect(sessionStorage.getItem(key)).toBeNull());
+    expect(screen.queryByText("Earlier reflection")).not.toBeInTheDocument();
+    expect(
+      requests.find(({ query }) => query?.includes("mutation DeleteRetroChat"))?.variables,
+    ).toEqual({ id: chatId });
+  });
+
+  it("enforces the actual byte budget for large facilitator snapshots", () => {
+    const name = "😊".repeat(125);
+    const snapshot = minimalBoardContext({
+      text: question,
+      topics: Array.from({ length: 60 }, (_, index) => ({ id: String(index), name })),
+      answers: Array.from({ length: 60 }, () => ({
+        text: name.repeat(3),
+        assignment: { topicId: "0" },
+      })),
+      followUps: Array.from({ length: 60 }, () => ({ action: name.repeat(3) })),
+    });
+    expect(snapshot.partial).toBe(true);
+    expect(snapshot.cards.length).toBeGreaterThan(0);
+    expect(new TextEncoder().encode(JSON.stringify(snapshot)).length).toBeLessThanOrEqual(24_000);
+  });
+
+  it("never offers an interrupted reply as a card draft", async () => {
+    setup("user", { complete: false });
+    await send();
+    await screen.findByRole("alert");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Delete chat" })).toBeEnabled());
+    expect(screen.queryByRole("button", { name: "Use as card draft" })).not.toBeInTheDocument();
+  });
+});

@@ -69,7 +69,13 @@ function setup(initial = [card("a1", "A quiet place to focus")]) {
   queries.setDefaultOptions({ queries: { retry: false } });
   const view = (ended: boolean, readOnly = false) => (
     <QueryClientProvider client={queries}>
-      <Answers questionId="question" number={1} ended={ended} readOnly={readOnly} />
+      <Answers
+        sessionId="retro"
+        questionId="question"
+        number={1}
+        ended={ended}
+        readOnly={readOnly}
+      />
     </QueryClientProvider>
   );
   const rendered = render(view(false));

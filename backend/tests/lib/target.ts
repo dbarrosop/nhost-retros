@@ -277,7 +277,27 @@ function syncConfig() {
   // Copy the checked-in project, never generate default config or copy developer data/secrets.
   // Keep bind-mounted directory inodes alive when resuming a running stack.
   cpSync(join(repo, "backend", "nhost"), destination, { recursive: true });
-  // Bootstrap Auth before app SQL/metadata, so baseline roles never include app grants.
+
+  const run = parse(readFileSync(join(repo, "backend", "run-ai.toml"), "utf8")) as {
+    environment: { name: string; value: string }[];
+    ports: { publish?: boolean }[];
+  };
+  // Only the registered Postgres and HTTP ports may be published. Keep test AI
+  // on the Compose network with no usable upstream gateway or credentials.
+  for (const port of run.ports) port.publish = false;
+  const providers = run.environment.find(({ name }) => name === "AGENT_PROVIDERS");
+  assert(providers, "Run AI provider configuration is missing");
+  providers.value = JSON.stringify([
+    {
+      name: "nhost",
+      type: "openai_chat_completions",
+      configuration: { base_url: "http://127.0.0.1:9/v1" },
+    },
+  ]);
+  writeFileSync(join(state, "project", "run-ai.toml"), stringify(run), { mode: 0o600 });
+
+  // Bootstrap Auth and AI without app SQL or permissions, so the baseline
+  // never includes app tables, agents, or role grants.
   rmSync(join(destination, "migrations"), { recursive: true, force: true });
   rmSync(join(destination, "seeds"), { recursive: true, force: true });
   const tables = join(destination, "metadata/databases/default/tables");
@@ -302,8 +322,8 @@ async function prepare(target: Target) {
 export async function provision() {
   localDocker();
   assert(
-    command("nhost", ["--version"]).includes("1.51.2"),
-    "This runner requires Nhost CLI 1.51.2",
+    command("nhost", ["up", "--help"]).includes("--run-service-healthcheck"),
+    "This runner requires an Nhost CLI with --run-service-healthcheck support",
   );
   if (existsSync(join(state, "target.json"))) {
     const target = loadTarget();
@@ -519,12 +539,16 @@ async function start(target: Target) {
         `${definition.httpPort}`,
         "--postgres-port",
         `${definition.postgresPort}`,
+        "--run-service",
+        join(state, "project", "run-ai.toml"),
+        "--run-service-healthcheck",
+        '{"ai":["ai","healthcheck"]}',
       ],
       { timeoutMs: 300_000 },
     );
   } finally {
     // Also runs on timeout/SIGINT/SIGTERM, after all owned CLI descendants exit.
-    // nhost 1.51.2 can overwrite loopback bindings and can return zero on error.
+    // The CLI writes its own bindings; restore the disposable loopback map.
     await repairRuntime(target);
   }
   await compose(target, ["up", "--detach", "--wait", "--wait-timeout", "120"]);

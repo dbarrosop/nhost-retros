@@ -1,0 +1,68 @@
+table:
+  name: auto_embeddings_configuration
+  schema: ai
+configuration:
+  column_config:
+    id:
+      custom_name: id
+    created_at:
+      custom_name: createdAt
+    updated_at:
+      custom_name: updatedAt
+    name:
+      custom_name: name
+    model:
+      custom_name: model
+    schema_name:
+      custom_name: schemaName
+    table_name:
+      custom_name: tableName
+    column_name:
+      custom_name: columnName
+    last_run:
+      custom_name: lastRun
+    query:
+      custom_name: query
+    mutation:
+      custom_name: mutation
+  custom_name: aiAutoEmbeddingsConfiguration
+  custom_root_fields:
+    select: aiAutoEmbeddingsConfigurations
+    select_by_pk: aiAutoEmbeddingsConfiguration
+    select_aggregate: aiAutoEmbeddingsConfigurationAggregate
+    select_stream: aiAutoEmbeddingsConfigurationStream
+    insert: insertAiAutoEmbeddingsConfigurations
+    insert_one: insertAiAutoEmbeddingsConfiguration
+    update: updateAiAutoEmbeddingsConfigurations
+    update_by_pk: updateAiAutoEmbeddingsConfiguration
+    update_many: updateManyAiAutoEmbeddingsConfigurations
+    delete: deleteAiAutoEmbeddingsConfigurations
+    delete_by_pk: deleteAiAutoEmbeddingsConfiguration
+event_triggers:
+  - name: ai_auto_embeddings_conf_events
+    definition:
+      enable_manual: false
+      insert:
+        columns: '*'
+        payload: '*'
+      update:
+        columns: '*'
+        payload: '*'
+      delete:
+        columns: '*'
+        payload: '*'
+    retry_conf:
+      num_retries: 3
+      interval_sec: 30
+      timeout_sec: 30
+    webhook_from_env: AI_AUTO_EMBEDDINGS_WEBHOOK_URL
+    headers:
+      - name: X-AI-Webhook-Secret
+        value_from_env: AI_WEBHOOK_SECRET
+    cleanup_config:
+      schedule: 0 0 * * *
+      batch_size: 10000
+      clear_older_than: 180
+      timeout: 60
+      clean_invocation_logs: true
+      paused: false

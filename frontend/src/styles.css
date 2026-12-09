@@ -1893,3 +1893,31 @@ dialog .dialog-description {
   border: 0;
   font-size: 0.75rem;
 }
+.retro-chat {
+  margin-block: 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  padding: 1rem;
+}
+.retro-chat .text-form {
+  margin-top: 0.9rem;
+}
+.retro-chat-messages {
+  display: grid;
+  gap: 0.7rem;
+  list-style: none;
+  padding: 0;
+}
+.retro-chat-line {
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  overflow-wrap: anywhere;
+}
+.retro-chat-line p {
+  margin: 0.25rem 0 0;
+  white-space: pre-wrap;
+}
+.retro-chat-line button {
+  margin-top: 0.65rem;
+}

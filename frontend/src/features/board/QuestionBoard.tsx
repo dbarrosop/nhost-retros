@@ -21,6 +21,7 @@ import {
   useRetroApi,
   useRetroQuery,
 } from "../../lib/retro-api";
+import { RetroChat } from "../ai/RetroChat";
 import { FollowUps } from "../follow-ups/FollowUps";
 import { useSession } from "../sessions/api";
 import { AnswerCard, dragControlId } from "./AnswerCard";
@@ -132,6 +133,14 @@ export function QuestionBoard({
             </p>
           </div>
           <BoardWorkspace sessionId={sessionId} questionId={questionId} role={role} />
+          {role === "facilitator" && (
+            <RetroChat
+              appRole={role}
+              sessionId={sessionId}
+              questionId={questionId}
+              disabled={query.isError}
+            />
+          )}
           <FollowUps
             sessionId={sessionId}
             questionId={questionId}
