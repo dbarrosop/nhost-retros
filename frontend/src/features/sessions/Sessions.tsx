@@ -86,7 +86,11 @@ export function Sessions({ role }: { role: AppRole }) {
                   </p>
                 </div>
               ) : (
-                <SessionList sessions={active} label="Active retrospectives" />
+                <SessionList
+                  sessions={active}
+                  label="Active retrospectives"
+                  facilitating={role === "facilitator"}
+                />
               )}
             </section>
             {ended.length > 0 && (
@@ -95,7 +99,11 @@ export function Sessions({ role }: { role: AppRole }) {
                   <h2 id="past-sessions-title">Past</h2>
                   <span className="small-label">{ended.length} ended</span>
                 </div>
-                <SessionList sessions={ended} label="Ended retrospectives" />
+                <SessionList
+                  sessions={ended}
+                  label="Ended retrospectives"
+                  facilitating={role === "facilitator"}
+                />
               </section>
             )}
           </>
@@ -105,12 +113,20 @@ export function Sessions({ role }: { role: AppRole }) {
   );
 }
 
-function SessionList({ sessions, label }: { sessions: SessionOverview[]; label: string }) {
+function SessionList({
+  sessions,
+  label,
+  facilitating,
+}: {
+  sessions: SessionOverview[];
+  label: string;
+  facilitating: boolean;
+}) {
   return (
     <ul className="session-list" aria-label={label}>
       {sessions.map((session) => (
         <li key={session.id}>
-          <SessionCard session={session} />
+          <SessionCard session={session} facilitating={facilitating} />
         </li>
       ))}
     </ul>
@@ -121,7 +137,13 @@ const personName = (author: SessionOverview["questions"][number]["answers"][numb
   author?.displayName || author?.email || "Someone";
 
 /** One retro as a wide card: its name first, then who took part and what it led to. */
-function SessionCard({ session }: { session: SessionOverview }) {
+function SessionCard({
+  session,
+  facilitating,
+}: {
+  session: SessionOverview;
+  facilitating: boolean;
+}) {
   const people = new Map<string, string>();
   for (const question of session.questions ?? [])
     for (const answer of question.answers ?? [])
@@ -129,9 +151,18 @@ function SessionCard({ session }: { session: SessionOverview }) {
   const improvements = session.improvements ?? [];
   const done = improvements.filter((item) => item.done).length;
   return (
-    <Link className="session-link" to="/sessions/$sessionId" params={{ sessionId: session.id }}>
+    <div className="session-link">
       <div className="session-card-title">
-        <h3>{session.name}</h3>
+        <h3>
+          {/* The whole card opens the board; this link stretches over it. */}
+          <Link
+            className="session-card-link"
+            to="/sessions/$sessionId"
+            params={{ sessionId: session.id }}
+          >
+            {session.name}
+          </Link>
+        </h3>
         <p className="session-meta">
           {new Date(session.createdAt).toLocaleDateString(undefined, {
             month: "long",
@@ -169,6 +200,16 @@ function SessionCard({ session }: { session: SessionOverview }) {
           </dd>
         </div>
       </dl>
-    </Link>
+      {facilitating && (
+        <Link
+          className="secondary-button session-edit"
+          to="/facilitate/$sessionId"
+          params={{ sessionId: session.id }}
+          aria-label={`Edit ${session.name}`}
+        >
+          Edit
+        </Link>
+      )}
+    </div>
   );
 }

@@ -84,6 +84,13 @@ export function TextForm({
     <form
       className={inline ? "text-form text-form-inline" : "text-form"}
       aria-busy={pending}
+      onKeyDown={(event) => {
+        // Escape backs out of an edit, like the Cancel button.
+        if (event.key === "Escape" && onCancel && !pending) {
+          event.preventDefault();
+          onCancel();
+        }
+      }}
       onSubmit={async (event) => {
         event.preventDefault();
         if (disabled || pending || blocked) return;

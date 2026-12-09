@@ -39,7 +39,11 @@ function setup(
   initialQuestions = reflectionQuestions.slice(0, 1),
   withFollowUp = false,
   initiallyEnded = false,
+  rememberedView?: "facilitator" | "participant",
 ) {
+  // Each test starts with only the view it asks for remembered.
+  localStorage.removeItem("retro:view");
+  if (rememberedView) localStorage.setItem("retro:view", rememberedView);
   const client = createNhostClient({ storage: new MemoryStorage(), configure: [] });
   const session: Session = {
     accessToken: `e30.${btoa(JSON.stringify({ sub: "test", exp: Date.now() / 1000 + 900 }))}.test`,
@@ -363,13 +367,53 @@ describe("authorized retrospective workspace", () => {
   it("lists active retrospectives first, then past ones, as summary cards", async () => {
     const app = setup(false, "/workspace", false, true);
     const active = await screen.findByRole("list", { name: "Active retrospectives" });
-    const card = within(active).getByRole("link", { name: /October retrospective/ });
-    expect(card).toBeVisible();
+    const link = within(active).getByRole("link", { name: /October retrospective/ });
+    expect(link).toBeVisible();
+    const card = link.closest("li") as HTMLElement;
+    // Only facilitators get an Edit button on the card.
+    expect(within(card).queryByRole("link", { name: /^Edit/ })).toBeNull();
     for (const stat of ["People", "Improvements"])
       expect(within(card).getByText(stat)).toBeInTheDocument();
     const past = screen.getByRole("list", { name: "Ended retrospectives" });
     expect(within(past).getByRole("link", { name: /September retrospective/ })).toBeVisible();
     expect(screen.queryByRole("button", { name: "New retrospective" })).not.toBeInTheDocument();
+    app.queries.clear();
+  });
+
+  it("gives facilitators an Edit button on each card, while the card opens the board", async () => {
+    const app = setup(true, "/facilitate");
+    const active = await screen.findByRole("list", { name: "Active retrospectives" });
+    expect(within(active).getByRole("link", { name: "October retrospective" })).toHaveAttribute(
+      "href",
+      `/sessions/${sessionId}`,
+    );
+    expect(
+      within(active).getByRole("link", { name: "Edit October retrospective" }),
+    ).toHaveAttribute("href", `/facilitate/${sessionId}`);
+    app.queries.clear();
+  });
+
+  it("keeps the facilitator view on the board and links the logo to that list", async () => {
+    const app = setup(
+      true,
+      `/sessions/${sessionId}`,
+      false,
+      false,
+      undefined,
+      false,
+      false,
+      "facilitator",
+    );
+    const view = await screen.findByRole("navigation", { name: "View" });
+    await waitFor(() =>
+      expect(within(view).getByRole("link", { name: "Facilitator" })).toHaveAttribute(
+        "aria-current",
+      ),
+    );
+    // The logo and the board's back arrow both lead to the facilitator list.
+    for (const link of screen.getAllByRole("link", { name: "All retrospectives" }))
+      expect(link).toHaveAttribute("href", "/facilitate");
+    expect(screen.queryByRole("link", { name: "Retrospectives" })).toBeNull();
     app.queries.clear();
   });
 
@@ -752,7 +796,7 @@ describe("authorized retrospective workspace", () => {
       user = userEvent.setup();
     const heading = await screen.findByRole("heading", { name: "October retrospective", level: 1 });
     const sessionActions = screen.getByRole("group", { name: "Session actions" });
-    expect(sessionActions.closest(".session-title-row")).toContainElement(heading);
+    expect(sessionActions.closest(".setup-header")).toContainElement(heading);
     for (const name of ["Rename session", "End session"]) {
       const button = within(sessionActions).getByRole("button", { name });
       expect(button).toHaveAttribute("title", name);
@@ -765,11 +809,12 @@ describe("authorized retrospective workspace", () => {
     await user.click(within(sessionActions).getByRole("button", { name: "Rename session" }));
     expect(screen.getByLabelText("Rename session", { exact: true })).toHaveFocus();
     await user.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(heading).toHaveFocus();
+    expect(screen.getByRole("heading", { name: "October retrospective", level: 1 })).toHaveFocus();
+    // Questions edit in place; Escape backs out like Cancel.
     await user.click(within(questionActions).getByRole("button", { name: "Edit question 1" }));
     expect(screen.getByLabelText("Edit question 1", { exact: true })).toHaveFocus();
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(questionHeading).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("heading", { name: "What helped?" })).toHaveFocus();
     const end = within(sessionActions).getByRole("button", { name: "End session" });
     await user.click(end);
     const dialog = screen.getByRole("dialog", { name: "End this retrospective?" });
@@ -813,7 +858,7 @@ describe("authorized retrospective workspace", () => {
     });
     expect(editor).toHaveValue("My unsaved question");
     app.zeroRows();
-    await user.click(screen.getByRole("button", { name: "Save question" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("This change wasn’t saved");
     expect(editor).toHaveValue("My unsaved question");
     app.failRead();
@@ -925,15 +970,13 @@ describe("participant board", () => {
     app.queries.clear();
   });
 
-  it("keeps the facilitator setup to questions, with Save and Open board leading to the board", async () => {
+  it("keeps the facilitator setup to questions, with Save leading to the board", async () => {
     const app = setup(true, `/facilitate/${sessionId}`, false, false, reflectionQuestions);
     for (const question of reflectionQuestions)
       expect(await screen.findByRole("heading", { name: question.text })).toBeVisible();
     expect(screen.queryAllByRole("link", { name: /Open board for question/ })).toHaveLength(0);
-    expect(screen.getByRole("link", { name: "Open board" })).toHaveAttribute(
-      "href",
-      `/sessions/${sessionId}`,
-    );
+    // No way to the board before Save.
+    expect(screen.queryByRole("link", { name: "Open board" })).toBeNull();
     expect(screen.getByRole("button", { name: "Save and open board" })).toBeVisible();
     expect(
       screen.queryByRole("navigation", { name: "Question navigation" }),

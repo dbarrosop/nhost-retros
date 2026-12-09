@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAuth } from "../../lib/auth";
+import { homePath } from "../../lib/view";
 import { Answers } from "../answers/Answers";
 import { Improvements } from "../improvements/Improvements";
 import type { Question } from "../sessions/api";
@@ -294,7 +295,7 @@ export function ParticipantQuestions({
         </div>
       </div>
       <div className="canvas-title">
-        <Link className="canvas-back" to="/workspace" aria-label="All retrospectives">
+        <Link className="canvas-back" to={homePath(facilitator)} aria-label="All retrospectives">
           ←
         </Link>
         <h1 id="session-title" tabIndex={-1}>

@@ -154,14 +154,6 @@ section[tabindex]:focus {
   min-height: 80px;
   gap: 1.5rem;
 }
-.workspace-nav-link {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  color: hsl(var(--primary));
-  font-size: 0.9rem;
-  font-weight: 500;
-}
 .workspace-header nav {
   align-items: center;
 }
@@ -190,11 +182,8 @@ section[tabindex]:focus {
   color: hsl(var(--foreground));
 }
 .view-switch-option[aria-current] {
-  background: hsl(var(--paper));
-  color: hsl(var(--foreground));
-  box-shadow:
-    inset 0 1px 0 hsl(var(--foreground) / 0.06),
-    0 1px 2px hsl(var(--backdrop) / 0.3);
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
 }
 .view-switch-option:focus-visible {
   outline-offset: 1px;
@@ -1276,6 +1265,7 @@ button.primary-link {
   gap: 1rem;
 }
 .session-link {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1285,8 +1275,29 @@ button.primary-link {
   border-radius: 8px;
   transition: border-color 120ms;
 }
-.session-link:hover {
+.session-link:hover,
+.session-link:focus-within {
   border-color: hsl(var(--primary) / 0.5);
+}
+.session-card-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 8px;
+}
+.session-card-link:focus-visible {
+  outline: none;
+}
+.session-card-link:focus-visible::after {
+  outline: 2px solid hsl(var(--primary));
+  outline-offset: 2px;
+}
+.session-edit {
+  position: relative;
+  z-index: 1;
+  min-height: 32px;
+  padding: 0.3rem 0.75rem;
+  font-size: 0.8rem;
 }
 .session-card-title {
   flex: 1 1 16rem;
@@ -1408,26 +1419,45 @@ button.primary-link {
 }
 .question-item {
   display: flex;
-  gap: clamp(1rem, 3vw, 2rem);
-  padding-block: 1.75rem;
-  border-bottom: 1px solid hsl(var(--border));
+  align-items: center;
+  gap: 0.85rem;
+  min-height: 56px;
+  padding: 0.5rem 0;
+}
+.question-item + .question-item {
+  border-top: 1px solid hsl(var(--border));
 }
 .question-number {
-  font-size: 0.8rem;
-  color: hsl(var(--primary));
-  padding-top: 0.3rem;
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 6px;
+  background: hsl(var(--muted));
+  color: hsl(var(--muted-foreground));
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
 }
 .question-content {
-  min-width: 0;
   flex: 1;
+  min-width: 0;
 }
-.question-content h3 {
-  font-size: 1.2rem;
-  font-weight: 500;
-  line-height: 1.6;
-  margin: 0 0 1rem;
+h3.question-content {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.question-item .title-actions {
+  opacity: 0.55;
+  transition: opacity 120ms;
+}
+.question-item:hover .title-actions,
+.question-item:focus-within .title-actions {
+  opacity: 1;
 }
 .question-title-row {
   flex-wrap: wrap;
@@ -1457,7 +1487,7 @@ button.primary-link {
   height: 18px;
 }
 .question-content .text-form {
-  margin-block: 1.5rem;
+  margin: 0;
 }
 dialog {
   width: min(34rem, calc(100% - 2rem));
@@ -2207,22 +2237,12 @@ dialog .dialog-description {
 .session-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 18rem;
-  gap: 2.5rem;
+  gap: 1.5rem;
   align-items: start;
-}
-.session-aside {
-  position: sticky;
-  top: 1.5rem;
-  margin-top: 2.5rem;
 }
 @media (max-width: 900px) {
   .session-layout {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .session-aside {
-    position: static;
-    margin-top: 0;
-    order: -1;
   }
 }
 .session-title-group {
@@ -2263,13 +2283,14 @@ dialog .dialog-description {
   margin-block: 0.5rem 1rem;
 }
 .add-question {
-  margin-top: 1.25rem;
+  margin: 0.5rem 0 0;
+  padding-top: 1rem;
+  border-top: 1px solid hsl(var(--border));
 }
 .participants-panel {
-  padding: 1rem;
+  padding: 1.25rem;
   border: 1px solid hsl(var(--border));
   border-radius: 8px;
-  background: hsl(var(--paper));
 }
 .participants-header {
   display: flex;
@@ -2852,10 +2873,62 @@ dialog .dialog-description {
   background: hsl(var(--accent));
   color: hsl(var(--foreground));
 }
-.session-save {
+
+/* Retro setup: name, questions and people, then Save on to the board. */
+.setup-page {
+  padding-top: 1rem;
+}
+.setup-back {
+  display: inline-flex;
+  margin-bottom: 1.25rem;
+  font-size: 0.85rem;
+}
+.setup-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  margin-bottom: 2rem;
+}
+.setup-title {
+  flex: 1;
+  min-width: 0;
+}
+.setup-title h1 {
+  margin: 0;
+  font-size: clamp(1.75rem, 3vw, 2.25rem);
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.setup-title .text-form {
+  max-width: 36rem;
+}
+.setup-title .session-meta {
+  margin-top: 0.5rem;
+}
+.setup-header .title-actions {
+  margin-top: 0.35rem;
+}
+.setup-card {
+  padding: 1.25rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: 8px;
+}
+.setup-card h2,
+.participants-panel h2 {
+  margin: 0 0 0.5rem;
+  font-size: 0.95rem;
+  font-weight: 500;
+}
+.setup-card .question-list {
+  margin: 0;
+}
+.setup-footer {
   display: flex;
   justify-content: flex-end;
-  margin-top: 2rem;
-  padding-top: 1.5rem;
-  border-top: 1px solid hsl(var(--border));
+  margin-top: 1.5rem;
+}
+.setup-footer .primary-link {
+  min-width: 7rem;
+  justify-content: center;
 }

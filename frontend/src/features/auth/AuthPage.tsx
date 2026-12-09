@@ -1,10 +1,12 @@
 import { Link, Navigate } from "@tanstack/react-router";
 import { useAuth } from "../../lib/auth";
+import { homePath } from "../../lib/view";
 import { EmailOTPForm } from "./EmailOTPForm";
 
 export function AuthPage() {
   const { session, ready } = useAuth();
-  if (ready && session) return <Navigate to="/workspace" replace />;
+  if (ready && session)
+    return <Navigate to={homePath(!!session.user?.roles.includes("facilitator"))} replace />;
   return (
     <main id="main-content" className="auth-layout" tabIndex={-1}>
       <section className="auth-intro">

@@ -7,26 +7,46 @@ import {
   type RouterHistory,
   useRouterState,
 } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import { AccountMenu } from "./features/auth/AccountMenu";
 import { AuthPage } from "./features/auth/AuthPage";
 import { Workspace } from "./features/auth/Workspace";
 import { WorkspaceViewMenu } from "./features/auth/WorkspaceViewMenu";
 import { OAuth2LoginPage } from "./features/oauth2/OAuth2LoginPage";
 import { useAuth } from "./lib/auth";
+import { rememberedView, rememberView, type View } from "./lib/view";
 import { Welcome } from "./Welcome";
 
 function Layout() {
   const { session } = useAuth();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const facilitating = pathname === "/facilitate" || pathname.startsWith("/facilitate/");
-  const facilitator = session?.user?.roles.includes("facilitator");
+  const facilitator = !!session?.user?.roles.includes("facilitator");
+  // Facilitator and participant list pages set the view; shared pages keep the last one.
+  const routeView: View | null =
+    pathname === "/facilitate" || pathname.startsWith("/facilitate/")
+      ? "facilitator"
+      : pathname === "/workspace"
+        ? "participant"
+        : null;
+  const [view, setView] = useState<View>(rememberedView);
+  useEffect(() => {
+    if (routeView) {
+      setView(routeView);
+      rememberView(routeView);
+    }
+  }, [routeView]);
+  const facilitating = facilitator && (routeView ?? view) === "facilitator";
   return (
     <div className="app-shell">
       <a className="skip-link" href="#main-content">
         Skip to content
       </a>
       <header className={`site-header${session ? " workspace-header" : ""}`}>
-        <Link className="brand" to="/" aria-label="Retro home">
+        <Link
+          className="brand"
+          to={session ? (facilitating ? "/facilitate" : "/workspace") : "/"}
+          aria-label={session ? "All retrospectives" : "Retro home"}
+        >
           <svg className="brand-mark" viewBox="0 0 40 40" aria-hidden="true">
             <rect width="40" height="40" rx="12" fill="currentColor" />
             <path
@@ -45,13 +65,10 @@ function Layout() {
         {session ? (
           <>
             <nav aria-label="Main navigation">
-              <Link className="workspace-nav-link" to={facilitating ? "/facilitate" : "/workspace"}>
-                Retrospectives
-              </Link>
               <WorkspaceViewMenu
                 key={session.user?.id}
-                facilitating={!!facilitator && facilitating}
-                canSwitch={!!facilitator}
+                facilitating={facilitating}
+                canSwitch={facilitator}
               />
             </nav>
             <AccountMenu key={session.user?.id} />
