@@ -3381,3 +3381,14 @@ body:has(.wall) .site-header {
   border-bottom-width: 2px;
   margin-bottom: -1px;
 }
+button.view-switch-option {
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+button.view-switch-option[aria-current] {
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+}

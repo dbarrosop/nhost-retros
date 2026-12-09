@@ -332,7 +332,6 @@ describe("authorized retrospective workspace", () => {
 
   it.each([
     ["/workspace", false],
-    [`/sessions/${sessionId}`, false],
     ["/facilitate", true],
     [`/facilitate/${sessionId}`, true],
     [`/facilitate/${sessionId}/questions/${questionId}`, true],
@@ -425,8 +424,9 @@ describe("authorized retrospective workspace", () => {
       "facilitator",
     );
     const view = await screen.findByRole("navigation", { name: "View" });
+    // On the board the switcher changes the view in place.
     await waitFor(() =>
-      expect(within(view).getByRole("link", { name: "Facilitator" })).toHaveAttribute(
+      expect(within(view).getByRole("button", { name: "Facilitator" })).toHaveAttribute(
         "aria-current",
       ),
     );
@@ -1146,6 +1146,32 @@ describe("wall board", () => {
         app.requests.find((r) => r.query.includes("mutation AddImprovement"))?.variables,
       ).toEqual({ sessionId, text: "Pair on reviews" }),
     );
+    app.queries.clear();
+  });
+
+  it("switches view in place on the board, without leaving it", async () => {
+    const app = setup(
+      true,
+      `/sessions/${sessionId}`,
+      false,
+      false,
+      undefined,
+      false,
+      false,
+      "facilitator",
+    );
+    const user = userEvent.setup();
+    expect(await screen.findByRole("link", { name: /Edit retro/ })).toBeVisible();
+    const view = screen.getByRole("navigation", { name: "View" });
+    await user.click(within(view).getByRole("button", { name: "Participant" }));
+    expect(app.router.state.location.pathname).toBe(`/sessions/${sessionId}`);
+    expect(within(view).getByRole("button", { name: "Participant" })).toHaveAttribute(
+      "aria-current",
+    );
+    expect(screen.queryByRole("link", { name: /Edit retro/ })).toBeNull();
+    await user.click(within(view).getByRole("button", { name: "Facilitator" }));
+    expect(await screen.findByRole("link", { name: /Edit retro/ })).toBeVisible();
+    expect(localStorage.getItem("retro:view")).toBe("facilitator");
     app.queries.clear();
   });
 

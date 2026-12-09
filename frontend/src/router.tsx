@@ -7,14 +7,14 @@ import {
   type RouterHistory,
   useRouterState,
 } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { AccountMenu } from "./features/auth/AccountMenu";
 import { AuthPage } from "./features/auth/AuthPage";
 import { Workspace } from "./features/auth/Workspace";
 import { WorkspaceViewMenu } from "./features/auth/WorkspaceViewMenu";
 import { OAuth2LoginPage } from "./features/oauth2/OAuth2LoginPage";
 import { useAuth } from "./lib/auth";
-import { rememberedView, rememberView, type View } from "./lib/view";
+import { rememberView, useView, type View } from "./lib/view";
 import { Welcome } from "./Welcome";
 
 function Layout() {
@@ -28,12 +28,9 @@ function Layout() {
       : pathname === "/workspace"
         ? "participant"
         : null;
-  const [view, setView] = useState<View>(rememberedView);
+  const view = useView();
   useEffect(() => {
-    if (routeView) {
-      setView(routeView);
-      rememberView(routeView);
-    }
+    if (routeView) rememberView(routeView);
   }, [routeView]);
   const facilitating = facilitator && (routeView ?? view) === "facilitator";
   return (
@@ -69,6 +66,8 @@ function Layout() {
                 key={session.user?.id}
                 facilitating={facilitating}
                 canSwitch={facilitator}
+                // Pages both views share (a retro's board) switch in place.
+                inPlace={routeView === null}
               />
             </nav>
             <AccountMenu key={session.user?.id} />
