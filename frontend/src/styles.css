@@ -940,131 +940,6 @@ button.primary-link {
   font-size: 1.2rem;
   font-weight: 500;
 }
-/* Retro page: questions on the left, participants card on the right. */
-.session-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 18rem;
-  gap: 2.5rem;
-  align-items: start;
-}
-.session-aside {
-  position: sticky;
-  top: 1.5rem;
-  margin-top: 2.5rem;
-}
-@media (max-width: 900px) {
-  .session-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .session-aside {
-    position: static;
-    margin-top: 0;
-    order: -1;
-  }
-}
-.session-title-group {
-  display: flex;
-  flex: 1 1 20rem;
-  align-items: center;
-  gap: 0.75rem;
-  min-width: 0;
-}
-.count-badge {
-  display: inline-grid;
-  place-items: center;
-  min-width: 1.4rem;
-  height: 1.4rem;
-  margin-left: 0.5rem;
-  padding: 0 0.4rem;
-  border-radius: 999px;
-  background: hsl(var(--muted));
-  color: hsl(var(--muted-foreground));
-  font-size: 0.75rem;
-  font-weight: 500;
-  vertical-align: middle;
-}
-.add-all-button {
-  padding: 0.25rem 0.5rem;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: hsl(var(--primary));
-  font-size: 0.8rem;
-  font-weight: 500;
-}
-.add-all-button:hover:not(:disabled) {
-  background: hsl(var(--primary) / 0.1);
-}
-.rename-session,
-.add-question {
-  margin-block: 0.5rem 1rem;
-}
-.add-question {
-  margin-top: 1.25rem;
-}
-.participants-panel {
-  padding: 1rem;
-  border: 1px solid hsl(var(--border));
-  border-radius: 8px;
-  background: hsl(var(--paper));
-}
-.participants-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  margin-bottom: 0.75rem;
-}
-.participants-panel h2 {
-  margin: 0;
-  font-size: 0.95rem;
-  font-weight: 500;
-}
-.participants-panel h2:focus {
-  outline: none;
-}
-.participants-panel .participant-list {
-  flex-direction: column;
-  flex-wrap: nowrap;
-  gap: 0;
-  margin: 0 -0.5rem 0.75rem;
-}
-.participants-panel .participant-list li {
-  padding: 0.15rem 0 0.15rem 0.5rem;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-}
-.participants-panel .participant-list li:hover {
-  background: hsl(var(--accent));
-}
-.participants-panel .participant-list .icon-button {
-  flex-basis: 32px;
-  width: 32px;
-  height: 32px;
-}
-/* Remove shows on hover where there is a mouse; touch screens always show it. */
-@media (hover: hover) {
-  .participants-panel .participant-list .icon-button {
-    opacity: 0;
-  }
-  .participants-panel .participant-list li:hover .icon-button,
-  .participants-panel .participant-list .icon-button:focus-visible {
-    opacity: 1;
-  }
-}
-.participants-panel .participant-avatar {
-  width: 26px;
-  height: 26px;
-  font-size: 0.62rem;
-}
-.participants-panel .text-form.participant-picker-field {
-  max-width: none;
-}
-.participants-panel .participant-picker .participant-search input {
-  min-height: 36px;
-  padding-block: 0.5rem;
-}
 .participant-avatar {
   display: grid;
   place-items: center;
@@ -1764,6 +1639,7 @@ dialog .dialog-description {
 /* The board is a canvas: a dotted surface with themes as soft areas and
  * cards as sticky notes, one color per person. */
 .board-layout {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 3.5rem;
   gap: 1.25rem;
@@ -2181,4 +2057,222 @@ dialog .dialog-description {
   padding: 0;
   border: 0;
   font-size: 0.75rem;
+}
+
+/* Live board: other people's pointers and who is here. Colors match their sticky notes. */
+.live-cursors {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 20;
+}
+.live-cursor {
+  --note: var(--chart-2);
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+  transition: transform 90ms linear;
+  will-change: transform;
+}
+.live-cursor svg {
+  fill: hsl(var(--note));
+  stroke: hsl(var(--on-solid));
+  stroke-width: 1.2;
+  filter: drop-shadow(0 1px 2px hsl(var(--backdrop) / 0.5));
+}
+.live-cursor-label {
+  margin-top: 12px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: hsl(var(--note));
+  color: hsl(var(--on-solid));
+  font-size: 0.7rem;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 1px 3px hsl(var(--backdrop) / 0.4);
+}
+.board-presence {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  margin-top: 1rem;
+}
+.board-presence-list {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.board-presence-list li {
+  margin-left: -6px;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 2px hsl(var(--background)),
+    0 0 0 3.5px hsl(var(--note));
+}
+.board-presence-list .participant-avatar {
+  width: 26px;
+  height: 26px;
+  font-size: 0.6rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-cursor {
+    transition: none;
+  }
+}
+
+.live-cursor.person-0,
+.board-presence-list li.person-0 {
+  --note: var(--chart-1);
+}
+.live-cursor.person-1,
+.board-presence-list li.person-1 {
+  --note: var(--chart-2);
+}
+.live-cursor.person-2,
+.board-presence-list li.person-2 {
+  --note: var(--chart-3);
+}
+.live-cursor.person-3,
+.board-presence-list li.person-3 {
+  --note: var(--chart-4);
+}
+.live-cursor.person-4,
+.board-presence-list li.person-4 {
+  --note: var(--chart-5);
+}
+.live-cursor.person-none,
+.board-presence-list li.person-none {
+  --note: var(--muted-foreground);
+}
+
+/* Retro page: questions on the left, participants card on the right. */
+.session-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 18rem;
+  gap: 2.5rem;
+  align-items: start;
+}
+.session-aside {
+  position: sticky;
+  top: 1.5rem;
+  margin-top: 2.5rem;
+}
+@media (max-width: 900px) {
+  .session-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .session-aside {
+    position: static;
+    margin-top: 0;
+    order: -1;
+  }
+}
+.session-title-group {
+  display: flex;
+  flex: 1 1 20rem;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.count-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.4rem;
+  height: 1.4rem;
+  margin-left: 0.5rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background: hsl(var(--muted));
+  color: hsl(var(--muted-foreground));
+  font-size: 0.75rem;
+  font-weight: 500;
+  vertical-align: middle;
+}
+.add-all-button {
+  padding: 0.25rem 0.5rem;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: hsl(var(--primary));
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+.add-all-button:hover:not(:disabled) {
+  background: hsl(var(--primary) / 0.1);
+}
+.rename-session,
+.add-question {
+  margin-block: 0.5rem 1rem;
+}
+.add-question {
+  margin-top: 1.25rem;
+}
+.participants-panel {
+  padding: 1rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: 8px;
+  background: hsl(var(--paper));
+}
+.participants-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+.participants-panel h2 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 500;
+}
+.participants-panel h2:focus {
+  outline: none;
+}
+.participants-panel .participant-list {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 0;
+  margin: 0 -0.5rem 0.75rem;
+}
+.participants-panel .participant-list li {
+  padding: 0.15rem 0 0.15rem 0.5rem;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+}
+.participants-panel .participant-list li:hover {
+  background: hsl(var(--accent));
+}
+.participants-panel .participant-list .icon-button {
+  flex-basis: 32px;
+  width: 32px;
+  height: 32px;
+}
+/* Remove shows on hover where there is a mouse; touch screens always show it. */
+@media (hover: hover) {
+  .participants-panel .participant-list .icon-button {
+    opacity: 0;
+  }
+  .participants-panel .participant-list li:hover .icon-button,
+  .participants-panel .participant-list .icon-button:focus-visible {
+    opacity: 1;
+  }
+}
+.participants-panel .participant-avatar {
+  width: 26px;
+  height: 26px;
+  font-size: 0.62rem;
+}
+.participants-panel .text-form.participant-picker-field {
+  max-width: none;
+}
+.participants-panel .participant-picker .participant-search input {
+  min-height: 36px;
+  padding-block: 0.5rem;
 }

@@ -9,6 +9,11 @@ export default defineConfig({
     host,
     port: 5173,
     strictPort: true,
+    // Live board rooms run in the Cloudflare worker; locally that is `wrangler dev`
+    // on 8787 (see docs/operations.md). In production they share the app's origin.
+    proxy: {
+      "/presence": { target: "ws://localhost:8787", ws: true },
+    },
   },
   preview: {
     host,

@@ -717,6 +717,28 @@ create accounts, but unverified accounts have no application access.
 eligibility/membership permissions on **both** engines after configuration changes.
 Do not enable unrelated Auth providers or storage permissions as part of rollout.
 
+### Live cursors (board rooms)
+
+The reflection board shows other people's pointers and who is on the board.
+Browsers connect to `/presence/<questionId>` on the app's own origin; the
+frontend worker passes each connection to a `BoardRoom` Durable Object, one per
+question. Only pointer positions and the id of a card being dragged travel
+through a room; no card text, and nothing is stored.
+
+- **Access.** A browser sends its access token as the first message, never in a
+  URL. The room asks GraphQL for that question with the token and requested
+  role, and lets the person in only if it is visible to them. Connections close
+  after 14 minutes, so a removed participant drops out on the next reconnect.
+  Display names come from the browser and are labels only.
+- **Local.** Run `pnpm --filter @retro/frontend build` once, then from `frontend/`
+  run `wrangler dev --port 8787` (add `--var GRAPHQL_URL:<url>` when the local
+  stack is not on the default HTTPS port). `pnpm dev` proxies `/presence` to it.
+  Without it, the board works as before, without live cursors.
+- **Deployment (not done).** Set `GRAPHQL_URL` to the project's GraphQL endpoint;
+  the checked-in value is the local stack, so rooms refuse everyone until it is
+  set. Confirm with infra that the `nhost-app` dispatch namespace allows Durable
+  Objects for the `retros` Worker before deploying.
+
 ### Static host and backend-first rollout
 
 The checked-in Worker configuration implements the static-host behavior below:

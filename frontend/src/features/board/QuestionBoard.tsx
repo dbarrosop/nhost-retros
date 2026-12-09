@@ -11,7 +11,7 @@ import {
 } from "@dnd-kit/core";
 import { onlineManager } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ParticipantAvatar } from "../../components/ParticipantAvatar";
 import { useDrafts } from "../../lib/drafts";
 import {
@@ -21,6 +21,8 @@ import {
   useRetroApi,
   useRetroQuery,
 } from "../../lib/retro-api";
+import { LiveCursors, PresenceStrip, useTrackPointer } from "../../presence/LiveCursors";
+import { usePresence } from "../../presence/usePresence";
 import { FollowUps } from "../follow-ups/FollowUps";
 import { useSession } from "../sessions/api";
 import { AnswerCard, dragControlId, personTone } from "./AnswerCard";
@@ -177,6 +179,14 @@ export function BoardWorkspace({
   const latest = query.data?.retroQuestions[0];
   const board = query.isSuccess && !latest ? undefined : (held ?? latest);
   const busy = readOnly || pending || query.isError || !api.enabled;
+  const presence = usePresence(questionId, role, !!board);
+  const canvas = useRef<HTMLDivElement | null>(null);
+  const [canvasElement, setCanvasElement] = useState<HTMLDivElement | null>(null);
+  const attachCanvas = useCallback((element: HTMLDivElement | null) => {
+    canvas.current = element;
+    setCanvasElement(element);
+  }, []);
+  useTrackPointer(canvas, dragging, presence.send);
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 8 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
@@ -490,7 +500,8 @@ export function BoardWorkspace({
             onSave={createTheme}
           />
         )}
-        <div className="board-layout">
+        <PresenceStrip peers={presence.peers} />
+        <div className="board-layout" ref={attachCanvas}>
           <div className="board-columns">
             {columns.map((column) => {
               const topic = board.topics.find((t) => t.id === column.id);
@@ -543,6 +554,11 @@ export function BoardWorkspace({
               onOpen={() => stageCard("")}
             />
           )}
+          <LiveCursors
+            peers={presence.peers}
+            root={canvasElement}
+            cardNumber={(id) => board.answers.findIndex((answer) => answer.id === id) + 1}
+          />
         </div>
         <DragOverlay dropAnimation={null}>
           {dragged && (
