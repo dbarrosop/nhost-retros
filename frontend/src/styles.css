@@ -907,9 +907,11 @@ button.primary-link {
 .icon-button {
   display: inline-grid;
   place-items: center;
-  flex: 0 0 44px;
+  /* Never stretched or squeezed by a row: smaller sizes stay perfect circles. */
+  flex: none;
   width: 44px;
   height: 44px;
+  aspect-ratio: 1;
   padding: 0;
   border: 0;
   border-radius: 50%;
