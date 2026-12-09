@@ -10,6 +10,8 @@ const maxScale = 3;
 const margin = 48;
 const clamp = (value: number) => Math.min(maxScale, Math.max(minScale, value));
 const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent);
+const interactive =
+  "textarea, input, button, a, select, summary, label, [role='dialog'], .card-identity, .card-votes";
 const typing = (target: EventTarget | null) =>
   target instanceof HTMLElement && !!target.closest("textarea, input, select, [contenteditable]");
 
@@ -133,7 +135,7 @@ export function ParticipantQuestions({
   }, [fit, zoomAt]);
 
   // Drag anywhere that isn't a control to pan.
-  const drag = useRef<{ id: number; x: number; y: number } | null>(null);
+  const drag = useRef<{ id: number; x: number; y: number; started: boolean } | null>(null);
   const [panning, setPanning] = useState(false);
 
   // Tabbing to a card off screen brings it into view.
@@ -172,40 +174,42 @@ export function ParticipantQuestions({
         className={`retro-canvas-viewport ${panning ? "panning" : ""}`}
         onPointerDown={(event) => {
           if (event.button !== 0) return;
-          const target = event.target as HTMLElement;
-          // Cards are for reading, selecting and typing; pan from the space around them.
-          if (
-            target.closest(
-              "textarea, input, button, a, select, summary, [role='dialog'], .shared-card:not(.mine)",
-            )
-          )
-            return;
-          // A click anywhere on your own card puts the cursor in it.
-          const mine = target.closest(".shared-card.mine")?.querySelector("textarea");
-          if (mine) {
-            event.preventDefault();
-            mine.focus();
-            return;
-          }
-          // No text selection while panning, and leave any card being typed in.
-          event.preventDefault();
-          (document.activeElement as HTMLElement | null)?.blur?.();
-          drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
-          event.currentTarget.setPointerCapture?.(event.pointerId);
-          setPanning(true);
+          // Controls keep their own behavior; everything else, cards included, can pan.
+          if ((event.target as HTMLElement).closest(interactive)) return;
+          drag.current = {
+            id: event.pointerId,
+            x: event.clientX,
+            y: event.clientY,
+            started: false,
+          };
         }}
         onPointerMove={(event) => {
           const start = drag.current;
           if (!start || start.id !== event.pointerId) return;
           const dx = event.clientX - start.x;
           const dy = event.clientY - start.y;
+          if (!start.started) {
+            // A small threshold keeps clicks and double-click word selection working.
+            if (Math.hypot(dx, dy) < 4) return;
+            start.started = true;
+            event.currentTarget.setPointerCapture?.(event.pointerId);
+            window.getSelection()?.removeAllRanges();
+            setPanning(true);
+          }
           drag.current = { ...start, x: event.clientX, y: event.clientY };
           moved.current = true;
           setView((v) => ({ ...v, x: v.x + dx, y: v.y + dy }));
         }}
-        onPointerUp={() => {
+        onPointerUp={(event) => {
+          const start = drag.current;
           drag.current = null;
           setPanning(false);
+          if (start && !start.started)
+            // A plain click anywhere on your own card puts the cursor in it.
+            (event.target as HTMLElement)
+              .closest(".shared-card.mine")
+              ?.querySelector("textarea")
+              ?.focus();
         }}
         onPointerCancel={() => {
           drag.current = null;

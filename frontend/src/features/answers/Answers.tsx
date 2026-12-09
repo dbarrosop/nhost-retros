@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ParticipantAvatar } from "../../components/ParticipantAvatar";
 import { useAuth } from "../../lib/auth";
 import { readFailed, useRetroQuery } from "../../lib/retro-api";
 import { CardAuthor } from "../board/CardAuthor";
@@ -307,22 +308,14 @@ function Votes({
       )}
       <span className="voter-avatars" aria-hidden="true">
         {names.slice(0, 5).map((name, index) => (
-          <span key={votes[index]?.userId} className="voter-avatar" title={name}>
-            {initials(name)}
-          </span>
+          // Same avatar, same color as on the person's own card.
+          <ParticipantAvatar key={votes[index]?.userId} name={name} />
         ))}
-        {names.length > 5 && <span className="voter-avatar more">+{names.length - 5}</span>}
+        {names.length > 5 && <span className="voter-more">+{names.length - 5}</span>}
       </span>
     </div>
   );
 }
-const initials = (name: string) =>
-  name
-    .split(/[\s@.]+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase())
-    .join("");
 
 function ThumbsUp({ popping = false }: { popping?: boolean }) {
   return (
