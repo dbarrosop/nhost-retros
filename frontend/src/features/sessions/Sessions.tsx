@@ -1,28 +1,53 @@
-import { Link } from "@tanstack/react-router";
-import { useId, useRef, useState } from "react";
-import { flushSync } from "react-dom";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
 import { ParticipantAvatar } from "../../components/ParticipantAvatar";
-import { useDrafts } from "../../lib/drafts";
 import { type AppRole, changeFailed, readFailed, useRetroApi } from "../../lib/retro-api";
 import { addQuestion } from "../questions/api";
 import { type SessionOverview, useSessionsOverview } from "./api";
-import { TextForm, useChange } from "./controls";
+import { useChange } from "./controls";
 import { createSession, templateQuestions } from "./facilitator-api";
+
+/** "December retrospective", then "December retrospective 2" for a second one that month. */
+export const monthlyName = (taken: string[], now = new Date()) => {
+  const base = `${now.toLocaleDateString("en", { month: "long" })} retrospective`;
+  if (!taken.includes(base)) return base;
+  let n = 2;
+  while (taken.includes(`${base} ${n}`)) n += 1;
+  return `${base} ${n}`;
+};
 
 export function Sessions({ role }: { role: AppRole }) {
   const sessions = useSessionsOverview(role);
   const change = useChange(role);
   const api = useRetroApi(role);
-  const drafts = useDrafts();
-  const [creating, setCreating] = useState(() => drafts?.has("Session name") ?? false);
-  const createButton = useRef<HTMLButtonElement>(null);
-  const editorId = useId();
+  const navigate = useNavigate();
+  const [creating, setCreating] = useState(false);
+  const [failed, setFailed] = useState(false);
   const active = sessions.data?.retroSessions.filter((session) => !session.ended) ?? [];
   const ended = sessions.data?.retroSessions.filter((session) => session.ended) ?? [];
-  const finishCreate = () => {
-    // Show the New retrospective button again before focusing it.
-    flushSync(() => setCreating(false));
-    createButton.current?.focus();
+  // One click: name it after the month, add the template questions, open its setup.
+  const create = async () => {
+    setCreating(true);
+    setFailed(false);
+    try {
+      const name = monthlyName(sessions.data?.retroSessions.map((session) => session.name) ?? []);
+      const created = await api.request<{
+        insertRetroSessions: { affected_rows: number; returning: { id: string }[] };
+      }>(createSession, { name });
+      const sessionId = created.insertRetroSessions.returning[0]?.id;
+      if (!sessionId) throw new Error(changeFailed);
+      // One at a time, so they keep the template's order.
+      for (const text of templateQuestions)
+        await change.mutateAsync({
+          query: addQuestion,
+          variables: { sessionId, text },
+          field: "insertRetroQuestions",
+        });
+      await navigate({ to: "/facilitate/$sessionId", params: { sessionId } });
+    } catch {
+      setFailed(true);
+      setCreating(false);
+    }
   };
   return (
     <>
@@ -30,50 +55,16 @@ export function Sessions({ role }: { role: AppRole }) {
         <h1>Retrospectives</h1>
         {role === "facilitator" && (
           <button
-            ref={createButton}
             className="primary-link"
             type="button"
-            aria-expanded={creating}
-            aria-controls={editorId}
-            hidden={creating}
-            onClick={() => setCreating(true)}
+            disabled={creating || !sessions.data}
+            onClick={() => void create()}
           >
-            <span aria-hidden="true">+</span> New retrospective
+            <span aria-hidden="true">+</span> {creating ? "Creating…" : "New retrospective"}
           </button>
         )}
       </div>
-      {role === "facilitator" && (
-        <div id={editorId}>
-          {creating && (
-            <section className="new-session" aria-label="New retrospective">
-              <TextForm
-                label="Retrospective name"
-                draftKey="Session name"
-                maximum={120}
-                submit="Create"
-                focusOnMount
-                inline
-                onCancel={finishCreate}
-                onSave={async (name) => {
-                  const created = await api.request<{
-                    insertRetroSessions: { affected_rows: number; returning: { id: string }[] };
-                  }>(createSession, { name });
-                  const sessionId = created.insertRetroSessions.returning[0]?.id;
-                  if (!sessionId) throw new Error(changeFailed);
-                  // One at a time, so they keep the template's order.
-                  for (const text of templateQuestions)
-                    await change.mutateAsync({
-                      query: addQuestion,
-                      variables: { sessionId, text },
-                      field: "insertRetroQuestions",
-                    });
-                  finishCreate();
-                }}
-              />
-            </section>
-          )}
-        </div>
-      )}
+      {failed && <p role="alert">{changeFailed}</p>}
       {sessions.isPending && <p role="status">Loading retrospectives…</p>}
       {sessions.isError ? (
         <p role="alert">{readFailed}</p>
@@ -95,7 +86,7 @@ export function Sessions({ role }: { role: AppRole }) {
                   </p>
                 </div>
               ) : (
-                <SessionList sessions={active} role={role} label="Active retrospectives" />
+                <SessionList sessions={active} label="Active retrospectives" />
               )}
             </section>
             {ended.length > 0 && (
@@ -104,7 +95,7 @@ export function Sessions({ role }: { role: AppRole }) {
                   <h2 id="past-sessions-title">Past</h2>
                   <span className="small-label">{ended.length} ended</span>
                 </div>
-                <SessionList sessions={ended} role={role} label="Ended retrospectives" />
+                <SessionList sessions={ended} label="Ended retrospectives" />
               </section>
             )}
           </>
@@ -114,20 +105,12 @@ export function Sessions({ role }: { role: AppRole }) {
   );
 }
 
-function SessionList({
-  sessions,
-  role,
-  label,
-}: {
-  sessions: SessionOverview[];
-  role: AppRole;
-  label: string;
-}) {
+function SessionList({ sessions, label }: { sessions: SessionOverview[]; label: string }) {
   return (
     <ul className="session-list" aria-label={label}>
       {sessions.map((session) => (
         <li key={session.id}>
-          <SessionCard session={session} role={role} />
+          <SessionCard session={session} />
         </li>
       ))}
     </ul>
@@ -138,7 +121,7 @@ const personName = (author: SessionOverview["questions"][number]["answers"][numb
   author?.displayName || author?.email || "Someone";
 
 /** One retro as a wide card: its name first, then who took part and what it led to. */
-function SessionCard({ session, role }: { session: SessionOverview; role: AppRole }) {
+function SessionCard({ session }: { session: SessionOverview }) {
   const people = new Map<string, string>();
   for (const question of session.questions ?? [])
     for (const answer of question.answers ?? [])
@@ -146,11 +129,7 @@ function SessionCard({ session, role }: { session: SessionOverview; role: AppRol
   const improvements = session.improvements ?? [];
   const done = improvements.filter((item) => item.done).length;
   return (
-    <Link
-      className="session-link"
-      to={role === "facilitator" ? "/facilitate/$sessionId" : "/sessions/$sessionId"}
-      params={{ sessionId: session.id }}
-    >
+    <Link className="session-link" to="/sessions/$sessionId" params={{ sessionId: session.id }}>
       <div className="session-card-title">
         <h3>{session.name}</h3>
         <p className="session-meta">

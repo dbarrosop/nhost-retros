@@ -654,3 +654,10 @@
   facilitators can also push an unfinished item with “Move to…”, picking any open
   retro (a menu, since each retro is its own page). Old follow-ups stay stored but are
   no longer shown. Card numbers were removed from the answer board.
+
+- New retrospective is one click: it is named after the month ("December
+  retrospective", then "December retrospective 2"), gets the template questions,
+  and opens its setup page. Setup is questions and participants only, with Save
+  (and Open board in the header) leading to the board. Retro cards open the
+  board for everyone; facilitators get "Edit questions" on the board. The per
+  question regrouping boards are no longer linked.

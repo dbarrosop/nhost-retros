@@ -2841,3 +2841,21 @@ dialog .dialog-description {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+.canvas-edit {
+  margin-left: 0.25rem;
+  padding: 0.3rem 0.6rem;
+  border-radius: 6px;
+  color: hsl(var(--muted-foreground));
+  font-size: 0.8rem;
+}
+.canvas-edit:hover {
+  background: hsl(var(--accent));
+  color: hsl(var(--foreground));
+}
+.session-save {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 2rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid hsl(var(--border));
+}

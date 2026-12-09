@@ -66,7 +66,7 @@ export function SessionDetail({ id, role }: { id: string; role: AppRole }) {
                         to="/sessions/$sessionId"
                         params={{ sessionId: id }}
                       >
-                        Write reflections
+                        Open board
                       </Link>
                       {!session.ended && !query.isError && (
                         <fieldset className="title-actions" aria-label="Session actions">
@@ -152,6 +152,19 @@ export function SessionDetail({ id, role }: { id: string; role: AppRole }) {
                     readOnly={query.isError}
                     role={role}
                   />
+                  {/* Questions save as you go; this is the way on to the board. */}
+                  <div className="session-save">
+                    <button
+                      type="button"
+                      className="primary-link"
+                      aria-label="Save and open board"
+                      onClick={() =>
+                        void navigate({ to: "/sessions/$sessionId", params: { sessionId: id } })
+                      }
+                    >
+                      Save
+                    </button>
+                  </div>
                 </div>
                 {role === "facilitator" && (
                   <aside className="session-aside">

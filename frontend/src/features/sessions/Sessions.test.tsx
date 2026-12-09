@@ -12,6 +12,7 @@ import { createQueryClient } from "../../lib/query-client";
 import { createAppRouter } from "../../router";
 import type { SharedAnswer } from "../answers/api";
 import type { Question } from "./api";
+import { monthlyName } from "./Sessions";
 
 const sessionId = "11111111-1111-4111-8111-111111111111";
 const questionId = "22222222-2222-4222-8222-222222222222";
@@ -372,43 +373,14 @@ describe("authorized retrospective workspace", () => {
     app.queries.clear();
   });
 
-  it("opens creation on demand, preserves failed input, and restores trigger focus", async () => {
+  it("creates a month-named retrospective in one click and opens its setup", async () => {
     const app = setup(true, "/facilitate");
     const user = userEvent.setup();
-    const trigger = await screen.findByRole("button", { name: "New retrospective" });
-    expect(screen.queryByLabelText("Retrospective name")).not.toBeInTheDocument();
-    expect(trigger).toHaveAttribute("aria-expanded", "false");
-    await user.click(trigger);
-    const input = screen.getByLabelText("Retrospective name");
-    expect(input).toHaveFocus();
-    expect(trigger).toHaveAttribute("aria-expanded", "true");
-    await user.type(input, "  A focused retrospective  ");
-    app.zeroRows();
-    await user.click(screen.getByRole("button", { name: "Create" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("This change wasn’t saved");
-    expect(input).toHaveValue("  A focused retrospective  ");
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(trigger).toHaveFocus();
-    expect(screen.queryByLabelText("Retrospective name")).not.toBeInTheDocument();
-    await user.click(trigger);
-    expect(screen.getByLabelText("Retrospective name")).toHaveValue("");
-    app.queries.clear();
-  });
-
-  it("closes the creation form after a successful explicit facilitator operation", async () => {
-    const app = setup(true, "/facilitate");
-    const user = userEvent.setup();
-    const trigger = await screen.findByRole("button", { name: "New retrospective" });
-    await user.click(trigger);
-    await user.type(screen.getByLabelText("Retrospective name"), "  Weekly reflection  ");
-    await user.click(screen.getByRole("button", { name: "Create" }));
-    await waitFor(() =>
-      expect(screen.queryByLabelText("Retrospective name")).not.toBeInTheDocument(),
-    );
-    expect(trigger).toHaveFocus();
+    await user.click(await screen.findByRole("button", { name: "New retrospective" }));
+    await waitFor(() => expect(app.router.state.location.pathname).toBe("/facilitate/new-session"));
     expect(
       app.requests.find((request) => request.query.includes("mutation CreateSession"))?.variables,
-    ).toEqual({ name: "Weekly reflection" });
+    ).toEqual({ name: monthlyName(["October retrospective"]) });
     expect(
       app.requests
         .filter((request) => request.query.includes("mutation AddQuestion"))
@@ -421,28 +393,25 @@ describe("authorized retrospective workspace", () => {
     app.queries.clear();
   });
 
-  it("restores an unsaved retrospective name after session reconnection", async () => {
+  it("stays on the list with an error when creating fails", async () => {
     const app = setup(true, "/facilitate");
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "New retrospective" }));
-    await user.type(screen.getByLabelText("Retrospective name"), "Keep this retrospective draft");
-    const refresh = vi
-      .mocked(app.client.auth.refreshToken)
-      .mockRejectedValue(new TypeError("Offline"));
-    const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 1_000_000);
-    await act(async () => {
-      await app.store.refresh();
-    });
-    expect(screen.queryByLabelText("Retrospective name")).not.toBeInTheDocument();
-    now.mockRestore();
-    refresh.mockResolvedValue({ body: app.session, status: 200, headers: new Headers() });
-    await act(async () => {
-      await app.store.refresh();
-    });
-    expect(await screen.findByLabelText("Retrospective name")).toHaveValue(
-      "Keep this retrospective draft",
-    );
+    const trigger = await screen.findByRole("button", { name: "New retrospective" });
+    app.zeroRows();
+    await user.click(trigger);
+    expect(await screen.findByRole("alert")).toHaveTextContent("This change wasn’t saved");
+    expect(app.router.state.location.pathname).toBe("/facilitate");
+    expect(trigger).toBeEnabled();
     app.queries.clear();
+  });
+
+  it("numbers a second retrospective in the same month", () => {
+    const december = new Date(2026, 11, 9);
+    expect(monthlyName([], december)).toBe("December retrospective");
+    expect(monthlyName(["December retrospective"], december)).toBe("December retrospective 2");
+    expect(monthlyName(["December retrospective", "December retrospective 2"], december)).toBe(
+      "December retrospective 3",
+    );
   });
 
   it("shows improvements to participants as a read-only to-do list", async () => {
@@ -644,9 +613,6 @@ describe("authorized retrospective workspace", () => {
       expect(screen.getByRole("status", { name: "Workspace connection" })).toHaveTextContent(
         "Live updates are paused",
       );
-      expect(screen.getByRole("status", { name: "Workspace connection" })).not.toHaveTextContent(
-        "changes appear automatically",
-      );
       expect(app.queries.getQueryCache().getAll()).toHaveLength(0);
       expect(screen.queryByLabelText(label, { exact: true })).not.toBeInTheDocument();
       now.mockRestore();
@@ -657,9 +623,8 @@ describe("authorized retrospective workspace", () => {
       expect(await screen.findByLabelText(label, { exact: true })).toHaveValue(
         "Keep this unsaved thought",
       );
-      expect(screen.getByRole("status", { name: "Workspace connection" })).toHaveTextContent(
-        "Live updates · changes appear automatically",
-      );
+      // Back online, the quiet state shows no connection line at all.
+      expect(screen.queryByRole("status", { name: "Workspace connection" })).toBeNull();
       if (board)
         expect(screen.getByLabelText("Rename theme Keep", { exact: true })).toHaveValue(
           "Retain my rename",
@@ -796,9 +761,7 @@ describe("authorized retrospective workspace", () => {
     const questionHeading = screen.getByRole("heading", { name: "What helped?" });
     const questionActions = screen.getByRole("group", { name: "Actions for question 1" });
     expect(questionActions.parentElement).toContainElement(questionHeading);
-    expect(
-      within(questionActions).getByRole("link", { name: "Open board for question 1" }),
-    ).toHaveTextContent("Open board");
+    expect(within(questionActions).queryByRole("link")).toBeNull();
     await user.click(within(sessionActions).getByRole("button", { name: "Rename session" }));
     expect(screen.getByLabelText("Rename session", { exact: true })).toHaveFocus();
     await user.click(screen.getByRole("button", { name: "Cancel" }));
@@ -962,11 +925,16 @@ describe("participant board", () => {
     app.queries.clear();
   });
 
-  it("leaves the facilitator question overview unchanged", async () => {
+  it("keeps the facilitator setup to questions, with Save and Open board leading to the board", async () => {
     const app = setup(true, `/facilitate/${sessionId}`, false, false, reflectionQuestions);
     for (const question of reflectionQuestions)
       expect(await screen.findByRole("heading", { name: question.text })).toBeVisible();
-    expect(screen.getAllByRole("link", { name: /Open board for question/ })).toHaveLength(3);
+    expect(screen.queryAllByRole("link", { name: /Open board for question/ })).toHaveLength(0);
+    expect(screen.getByRole("link", { name: "Open board" })).toHaveAttribute(
+      "href",
+      `/sessions/${sessionId}`,
+    );
+    expect(screen.getByRole("button", { name: "Save and open board" })).toBeVisible();
     expect(
       screen.queryByRole("navigation", { name: "Question navigation" }),
     ).not.toBeInTheDocument();

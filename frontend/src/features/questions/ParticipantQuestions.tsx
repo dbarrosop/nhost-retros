@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useAuth } from "../../lib/auth";
 import { Answers } from "../answers/Answers";
 import { Improvements } from "../improvements/Improvements";
 import type { Question } from "../sessions/api";
@@ -31,6 +32,7 @@ export function ParticipantQuestions({
   ended: boolean;
   readOnly: boolean;
 }) {
+  const facilitator = !!useAuth().session?.user?.roles.includes("facilitator");
   const viewport = useRef<HTMLDivElement>(null);
   const world = useRef<HTMLDivElement>(null);
   const [top, setTop] = useState(0);
@@ -301,6 +303,11 @@ export function ParticipantQuestions({
         <span className={`session-status ${ended ? "ended" : ""}`}>
           {ended ? "Ended" : "Active"}
         </span>
+        {facilitator && (
+          <Link className="canvas-edit" to="/facilitate/$sessionId" params={{ sessionId }}>
+            Edit questions
+          </Link>
+        )}
       </div>
       <div className="canvas-corner">
         <p className="canvas-hints">

@@ -102,11 +102,6 @@ export function Workspace({
           </p>
         )}
       </DraftProvider>
-      {canQuery && activity === "active" && (
-        <p role="status" aria-label="Workspace connection" className="connection-status active">
-          Live updates · changes appear automatically
-        </p>
-      )}
     </main>
   );
 }

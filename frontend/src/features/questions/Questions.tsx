@@ -1,6 +1,5 @@
-import { Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { ActionIcon, IconButton } from "../../components/IconButton";
+import { IconButton } from "../../components/IconButton";
 import { useDrafts } from "../../lib/drafts";
 import type { AppRole } from "../../lib/retro-api";
 import type { Question } from "../sessions/api";
@@ -122,15 +121,6 @@ function QuestionItem({
           </h3>
           {role === "facilitator" && (
             <fieldset className="title-actions" aria-label={`Actions for question ${number}`}>
-              <Link
-                className="secondary-button open-board-link"
-                aria-label={`Open board for question ${number}`}
-                to="/facilitate/$sessionId/questions/$questionId"
-                params={{ sessionId: question.sessionId, questionId: question.id }}
-              >
-                <ActionIcon name="board" />
-                <span>Open board</span>
-              </Link>
               {!ended && !readOnly && (
                 <>
                   {!editing && (
