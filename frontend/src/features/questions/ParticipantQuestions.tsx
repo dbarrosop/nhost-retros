@@ -9,6 +9,7 @@ const minScale = 0.1;
 const maxScale = 3;
 const margin = 48;
 const clamp = (value: number) => Math.min(maxScale, Math.max(minScale, value));
+const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent);
 const typing = (target: EventTarget | null) =>
   target instanceof HTMLElement && !!target.closest("textarea, input, select, [contenteditable]");
 
@@ -170,7 +171,13 @@ export function ParticipantQuestions({
         onPointerDown={(event) => {
           if (event.button !== 0) return;
           const target = event.target as HTMLElement;
-          if (target.closest("textarea, input, button, a, summary, [role='dialog']")) return;
+          // Cards are for reading, selecting and typing; pan from the space around them.
+          if (
+            target.closest(
+              "textarea, input, button, a, select, summary, [role='dialog'], .shared-card:not(.mine)",
+            )
+          )
+            return;
           // A click anywhere on your own card puts the cursor in it.
           const mine = target.closest(".shared-card.mine")?.querySelector("textarea");
           if (mine) {
@@ -266,25 +273,36 @@ export function ParticipantQuestions({
           {ended ? "Ended" : "Active"}
         </span>
       </div>
-      <fieldset className="canvas-zoom" aria-label="Zoom">
-        <button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => zoomAt(0.8)}>
-          −
-        </button>
-        <button
-          type="button"
-          className="canvas-zoom-level"
-          title="Fit all"
-          onClick={() => {
-            moved.current = false;
-            fit();
-          }}
-        >
-          {Math.round(view.scale * 100)}%
-        </button>
-        <button type="button" aria-label="Zoom in" title="Zoom in" onClick={() => zoomAt(1.25)}>
-          +
-        </button>
-      </fieldset>
+      <div className="canvas-corner">
+        <p className="canvas-hints">
+          <span>
+            <kbd>{mac ? "⌘" : "Ctrl"}</kbd> + scroll to zoom
+          </span>
+          <span>Drag to move</span>
+          <span>
+            <kbd>⇧</kbd> <kbd>1</kbd> fit all
+          </span>
+        </p>
+        <fieldset className="canvas-zoom" aria-label="Zoom">
+          <button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => zoomAt(0.8)}>
+            −
+          </button>
+          <button
+            type="button"
+            className="canvas-zoom-level"
+            title="Fit all"
+            onClick={() => {
+              moved.current = false;
+              fit();
+            }}
+          >
+            {Math.round(view.scale * 100)}%
+          </button>
+          <button type="button" aria-label="Zoom in" title="Zoom in" onClick={() => zoomAt(1.25)}>
+            +
+          </button>
+        </fieldset>
+      </div>
     </div>
   );
 }

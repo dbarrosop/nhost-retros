@@ -2572,3 +2572,114 @@ dialog .dialog-description {
   padding-top: 1.25rem;
   border-top: 1px solid hsl(var(--border));
 }
+
+/* Zoom controls and shortcut hints share the bottom-right corner. */
+.canvas-corner {
+  position: absolute;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.canvas-corner .canvas-zoom {
+  position: static;
+}
+.canvas-hints {
+  display: flex;
+  gap: 1rem;
+  margin: 0;
+  padding: 0.5rem 0.85rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: 10px;
+  background: hsl(var(--card));
+  color: hsl(var(--muted-foreground));
+  font-size: 0.75rem;
+  box-shadow: 0 4px 16px hsl(var(--backdrop) / 0.3);
+}
+.canvas-hints kbd {
+  padding: 0.05rem 0.35rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: 4px;
+  background: hsl(var(--muted));
+  color: hsl(var(--foreground));
+  font: inherit;
+  font-size: 0.7rem;
+}
+@media (max-width: 760px) {
+  .canvas-hints {
+    display: none;
+  }
+}
+
+/* Post-it curl: the bottom-right corner lifts off the board. */
+.shared-card {
+  position: relative;
+  min-height: 11rem;
+  user-select: text;
+  border-bottom-right-radius: 48px 10px;
+  background-image: linear-gradient(
+    315deg,
+    color-mix(in srgb, hsl(var(--sticky)) 78%, hsl(var(--sticky-foreground))) 0,
+    hsl(var(--sticky)) 14%
+  );
+  box-shadow:
+    0 1px 1px hsl(var(--backdrop) / 0.25),
+    6px 12px 14px -8px hsl(var(--backdrop) / 0.6);
+}
+.shared-card-input {
+  flex: none;
+  min-height: 4.5rem;
+  overflow: hidden;
+}
+
+/* Avatars on post-its: dark circles with light letters, never yellow or orange. */
+.shared-card .participant-avatar {
+  background: color-mix(in srgb, hsl(var(--chart-2)) 60%, hsl(var(--sticky-foreground)));
+  color: hsl(var(--foreground));
+}
+.shared-card .participant-avatar.tone-1 {
+  background: color-mix(in srgb, hsl(var(--chart-5)) 60%, hsl(var(--sticky-foreground)));
+}
+.shared-card .participant-avatar.tone-2 {
+  background: color-mix(in srgb, hsl(var(--chart-1)) 60%, hsl(var(--sticky-foreground)));
+}
+.shared-card .participant-avatar.tone-3 {
+  background: color-mix(in srgb, hsl(var(--chart-4)) 60%, hsl(var(--sticky-foreground)));
+}
+.shared-card .participant-avatar.tone-4 {
+  background: color-mix(in srgb, hsl(var(--chart-1)) 35%, hsl(var(--sticky-foreground)));
+}
+.voter-avatar {
+  background: hsl(var(--sticky-foreground) / 0.85);
+  color: hsl(var(--foreground));
+}
+
+/* Thumbs-up: a real icon, and a small pop when you vote. */
+.thumbs-up {
+  flex-shrink: 0;
+}
+.vote-button[aria-pressed="true"] .thumbs-up {
+  fill: hsl(var(--primary));
+  stroke: hsl(var(--primary));
+}
+.thumbs-up.pop {
+  animation: thumbs-pop 0.45s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+@keyframes thumbs-pop {
+  0% {
+    transform: scale(1) rotate(0);
+  }
+  40% {
+    transform: scale(1.5) rotate(-14deg);
+  }
+  100% {
+    transform: scale(1) rotate(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .thumbs-up.pop {
+    animation: none;
+  }
+}

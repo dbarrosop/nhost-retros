@@ -6,7 +6,8 @@ export function CardAuthor({
   name,
   email,
 }: {
-  number: number;
+  /** Omit on the answer board, where card numbers mean nothing. */
+  number?: number;
   name: string;
   email?: string;
 }) {
@@ -49,11 +50,13 @@ export function CardAuthor({
         if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
       }}
     >
-      <span className="card-number">{String(number).padStart(2, "0")}</span>
+      {number !== undefined && (
+        <span className="card-number">{String(number).padStart(2, "0")}</span>
+      )}
       <button
         className="card-author-trigger"
         type="button"
-        aria-label={`Author of card ${number}: ${name}${showEmail ? ` (${email})` : ""}`}
+        aria-label={`${number === undefined ? "Author" : `Author of card ${number}`}: ${name}${showEmail ? ` (${email})` : ""}`}
         aria-describedby={open ? tooltipId : undefined}
         onFocus={() => setOpen(true)}
         onClick={(event) => {

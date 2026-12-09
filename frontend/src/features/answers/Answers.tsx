@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAuth } from "../../lib/auth";
 import { readFailed, useRetroQuery } from "../../lib/retro-api";
 import { CardAuthor } from "../board/CardAuthor";
@@ -62,10 +62,10 @@ export function Answers({
             locked={locked}
           />
         )}
-        {others.map(([id, person], index) => (
+        {others.map(([id, person]) => (
           <article key={id} className="board-card shared-card" aria-label={`${person.name}’s card`}>
             <div className="card-byline">
-              <CardAuthor number={index + 2} name={person.name} email={person.email} />
+              <CardAuthor name={person.name} email={person.email} />
               <span className="card-author-name" aria-hidden="true">
                 {firstName(person.name)}
               </span>
@@ -100,7 +100,7 @@ function MyCard({
   return (
     <article className="board-card shared-card mine" aria-label="Your card">
       <div className="card-byline">
-        <CardAuthor number={1} name={name} />
+        <CardAuthor name={name} />
         <span className="card-author-name" aria-hidden="true">
           You
         </span>
@@ -138,6 +138,14 @@ function CardText({
   const editing = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "failed">("idle");
+  // The card grows with the text instead of scrolling inside.
+  const field = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const element = field.current;
+    if (!element) return;
+    element.style.height = "auto";
+    element.style.height = `${element.scrollHeight}px`;
+  });
 
   const created = useRef(false);
   const latest = useRef(text);
@@ -205,6 +213,8 @@ function CardText({
   return (
     <>
       <textarea
+        ref={field}
+        rows={3}
         className="shared-card-input"
         aria-label="Your answer"
         placeholder="Type your answer…"
@@ -250,6 +260,7 @@ function Votes({
   canVote?: boolean;
 }) {
   const change = useChange("user");
+  const [pop, setPop] = useState(0);
   const votes = answer.votes ?? [];
   const mine = !!me && votes.some((vote) => vote.userId === me);
   const names = votes.map((vote) => vote.voter?.displayName || vote.voter?.email || "Someone");
@@ -265,7 +276,8 @@ function Votes({
           aria-label={`${mine ? "Remove your vote" : "Vote"}. ${who}`}
           title={who}
           disabled={change.isPending}
-          onClick={() =>
+          onClick={() => {
+            if (!mine) setPop((value) => value + 1);
             void change
               .mutateAsync(
                 mine
@@ -280,15 +292,16 @@ function Votes({
                       field: "insertRetroAnswerVotes",
                     },
               )
-              .catch(() => {})
-          }
+              .catch(() => {});
+          }}
         >
-          <span aria-hidden="true">👍</span>
+          <ThumbsUp key={pop} popping={pop > 0} />
           <span aria-hidden="true">{votes.length}</span>
         </button>
       ) : (
         <span className="vote-count" title={who}>
-          <span aria-hidden="true">👍 {votes.length}</span>
+          <ThumbsUp />
+          <span aria-hidden="true">{votes.length}</span>
           <span className="sr-only">{who}</span>
         </span>
       )}
@@ -310,3 +323,24 @@ const initials = (name: string) =>
     .slice(0, 2)
     .map((part) => part[0]?.toUpperCase())
     .join("");
+
+function ThumbsUp({ popping = false }: { popping?: boolean }) {
+  return (
+    <svg
+      className={`thumbs-up ${popping ? "pop" : ""}`}
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d="M7 10v12" />
+      <path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z" />
+    </svg>
+  );
+}
