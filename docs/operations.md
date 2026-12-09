@@ -693,11 +693,10 @@ reviews them; never guess backend URLs or commit credentials.
   to the AI service's reachable `/v1/webhooks/auto-embeddings-configuration` URL
   and set `AI_WEBHOOK_SECRET` to match AI's webhook secret. Apply the standard
   project migrations and Hasura metadata to install both agents and their
-  role-scoped permissions. If the app's GraphQL URL
-  doesn't serve the agent schema, set `VITE_RETRO_AI_GRAPHQL_URL` to its HTTPS
-  Hasura GraphQL endpoint. Build with `VITE_NHOST_SUBDOMAIN` and `VITE_NHOST_REGION`
+  role-scoped permissions. The app's GraphQL endpoint must serve both the Retro
+  and AI session schemas. Build with `VITE_NHOST_SUBDOMAIN` and `VITE_NHOST_REGION`
   for the Nhost project. Use optional `VITE_NHOST_AUTH_URL` and
-  `VITE_NHOST_GRAPHQL_URL` overrides only for custom endpoints; all four are public
+  `VITE_NHOST_GRAPHQL_URL` overrides only for custom endpoints. These are public
   build-time inputs, not runtime secrets.
   Confirm the deployed bundle targets the approved backend, not localhost. No
   admin secret, database URL, signing key or SMTP password belongs in any `VITE_*`

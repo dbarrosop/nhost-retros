@@ -7,15 +7,9 @@ const local = nhostRegion === "local";
 const aiUrl =
   publicEndpoint(import.meta.env.VITE_RETRO_AI_URL) ??
   (local ? "http://localhost:8090/v1" : `https://${nhostSubdomain}.ai.${nhostRegion}.nhost.run/v1`);
-// Local AI installs its agent metadata in Hasura, not Constellation.
-const aiGraphqlUrl =
-  publicEndpoint(import.meta.env.VITE_RETRO_AI_GRAPHQL_URL) ??
-  (local && !import.meta.env.VITE_NHOST_GRAPHQL_URL
-    ? `https://${nhostSubdomain}.hasura.local.nhost.run/v1/graphql`
-    : graphqlUrl);
 
 export function createRetroAi() {
-  const graphql = createGraphQLClient(aiGraphqlUrl, [
+  const graphql = createGraphQLClient(graphqlUrl, [
     (next) => (url, options) => next(url, { ...options, redirect: "error" }),
   ]);
   const ai = createAPIClient(aiUrl, graphql, [

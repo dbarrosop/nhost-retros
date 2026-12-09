@@ -14,7 +14,6 @@ vi.hoisted(() => {
   vi.stubEnv("VITE_NHOST_REGION", "local");
   vi.stubEnv("VITE_NHOST_GRAPHQL_URL", "");
   vi.stubEnv("VITE_RETRO_AI_URL", "");
-  vi.stubEnv("VITE_RETRO_AI_GRAPHQL_URL", "");
 });
 vi.mock("../../lib/auth", () => {
   const data = new AbortController();
@@ -27,6 +26,7 @@ vi.mock("../../lib/auth", () => {
   return { useAuth: () => ({ ...snapshot, store }) };
 });
 
+const graphqlUrl = "https://local.graphql.local.nhost.run/v1";
 const chatId = "aafe0010-b5ab-4bfc-a24c-45bc4a7fe955";
 const question = "What helped the team?";
 
@@ -57,6 +57,7 @@ function setup(
           { headers: { "content-type": "text/event-stream" } },
         );
       }
+      expect(url).toBe(graphqlUrl);
       if (body.query.includes("query MyAnswers"))
         return Response.json({ data: { retroAnswers: [] } });
       if (body.query.includes("RetroCoachQuestion"))
@@ -165,7 +166,7 @@ describe("retro AI chat", () => {
     expect(
       requests.find(({ query }) => query?.includes("mutation insertAgentSession")),
     ).toMatchObject({
-      url: "https://local.hasura.local.nhost.run/v1/graphql",
+      url: graphqlUrl,
       variables: { object: { agentID: agents.user } },
     });
     expect(requests.some(({ query }) => query?.includes("mutation AddAnswer"))).toBe(false);

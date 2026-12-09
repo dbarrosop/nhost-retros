@@ -285,6 +285,10 @@ function syncConfig() {
   // Only the registered Postgres and HTTP ports may be published. Keep test AI
   // on the Compose network with no usable upstream gateway or credentials.
   for (const port of run.ports) port.publish = false;
+  const postgres = run.environment.find(({ name }) => name === "POSTGRES_CONNECTION");
+  if (postgres) {
+    postgres.value = `postgres://postgres:postgres@postgres-service:5432/${definition.database}?sslmode=disable`;
+  }
   const providers = run.environment.find(({ name }) => name === "AGENT_PROVIDERS");
   assert(providers, "Run AI provider configuration is missing");
   providers.value = JSON.stringify([

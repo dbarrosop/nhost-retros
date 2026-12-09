@@ -147,8 +147,8 @@ is no separate installer. When upgrading AI, keep the checked-in `ai_*.yaml`
 metadata in sync with the service's tracked schema.
 
 The Run configuration publishes port 8090. The browser streams directly from
-`http://localhost:8090/v1` with the signed-in user's credentials, and uses local
-Hasura for chat sessions and history. No frontend environment variables are
+`http://localhost:8090/v1` with the signed-in user's credentials. Chat sessions
+and history use the app's normal GraphQL endpoint. No frontend overrides are
 needed for the default stack. Keep the published port on a trusted development
 network. If the browser runs on another machine, set `VITE_RETRO_AI_URL` to a
 browser-reachable AI base URL ending in `/v1`.
