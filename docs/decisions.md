@@ -650,5 +650,7 @@
   (`retro_improvements`). Ticking stays possible after a retro ends, because the
   next meeting reviews the last retro. In an active retro, facilitators see the
   previous retro’s unfinished items and can “Bring over” each one: a copy lands in
-  the new retro and the old one shows “Moved”. Old follow-ups stay stored but are
+  the new retro and the old one shows “Moved”. From any retro, ended ones too,
+  facilitators can also push an unfinished item with “Move to…”, picking any open
+  retro (a menu, since each retro is its own page). Old follow-ups stay stored but are
   no longer shown. Card numbers were removed from the answer board.

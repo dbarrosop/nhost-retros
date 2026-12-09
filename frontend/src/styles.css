@@ -2767,3 +2767,27 @@ dialog .dialog-description {
 .shared-card {
   cursor: grab;
 }
+.move-improvement > summary {
+  min-height: 30px;
+  padding: 0.25rem 0.6rem;
+  border-radius: 6px;
+  color: hsl(var(--muted-foreground));
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+.move-improvement > summary:hover {
+  color: hsl(var(--foreground));
+}
+.move-improvement-panel {
+  right: 0;
+  min-width: 14rem;
+}
+.move-improvement-options {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.move-improvement-options .popup-item {
+  width: 100%;
+  text-align: left;
+}

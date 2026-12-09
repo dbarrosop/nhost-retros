@@ -211,6 +211,16 @@ function setup(
                               },
                             ]
                           : []),
+                        ...(withFollowUp && body.query.includes("query Sessions")
+                          ? [
+                              {
+                                id: "44444444-4444-4444-8444-444444444444",
+                                name: "November retrospective",
+                                ended: false,
+                                createdAt: "2026-11-01T00:00:00Z",
+                              },
+                            ]
+                          : []),
                       ],
                     },
           });
@@ -510,6 +520,25 @@ describe("authorized retrospective workspace", () => {
         name: /Drag card|Rename theme|Delete theme|Edit follow-up|Delete follow-up/,
       }),
     ).not.toBeInTheDocument();
+    app.queries.clear();
+  });
+  it("moves an unfinished improvement to another open retro", async () => {
+    const app = setup(true, `/sessions/${sessionId}`, false, false, undefined, true);
+    const user = userEvent.setup();
+    const improvements = await screen.findByRole("region", { name: "What can we do to improve?" });
+    await user.click(
+      await within(improvements).findByLabelText("Move to another retro: Publish release notes"),
+    );
+    await user.click(await screen.findByRole("button", { name: "November retrospective" }));
+    await waitFor(() =>
+      expect(
+        app.requests.find((r) => r.query.includes("mutation BringOverImprovement"))?.variables,
+      ).toEqual({
+        id: "improvement",
+        sessionId: "44444444-4444-4444-8444-444444444444",
+        text: "Publish release notes",
+      }),
+    );
     app.queries.clear();
   });
   it("lets facilitators add, tick and bring over improvements on the board", async () => {

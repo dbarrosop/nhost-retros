@@ -1,7 +1,9 @@
 import { useId } from "react";
+import { HeaderMenu } from "../../components/HeaderMenu";
 import { IconButton } from "../../components/IconButton";
 import { useAuth } from "../../lib/auth";
 import { readFailed, useRetroQuery } from "../../lib/retro-api";
+import { useSessions } from "../sessions/api";
 import { TextForm, useChange } from "../sessions/controls";
 import {
   addImprovement,
@@ -49,7 +51,13 @@ export function Improvements({
       {items.length > 0 && (
         <ul className="todo-list" aria-label="Improvements">
           {items.map((item) => (
-            <TodoItem key={item.id} item={item} locked={locked} />
+            <TodoItem
+              key={item.id}
+              item={item}
+              locked={locked}
+              canMove={facilitator && !readOnly}
+              sessionId={sessionId}
+            />
           ))}
         </ul>
       )}
@@ -82,7 +90,17 @@ export function Improvements({
   );
 }
 
-function TodoItem({ item, locked }: { item: Improvement; locked: boolean }) {
+function TodoItem({
+  item,
+  locked,
+  canMove,
+  sessionId,
+}: {
+  item: Improvement;
+  locked: boolean;
+  canMove: boolean;
+  sessionId: string;
+}) {
   const change = useChange("facilitator");
   const id = useId();
   return (
@@ -104,6 +122,9 @@ function TodoItem({ item, locked }: { item: Improvement; locked: boolean }) {
       />
       <label htmlFor={id}>{item.text}</label>
       {item.movedToSessionId && <span className="todo-tag">Moved</span>}
+      {canMove && !item.done && !item.movedToSessionId && (
+        <MoveTo item={item} sessionId={sessionId} />
+      )}
       {!locked && (
         <IconButton
           label={`Delete improvement: ${item.text}`}
@@ -162,5 +183,53 @@ function FromLastRetro({ sessionId, createdAt }: { sessionId: string; createdAt:
         ))}
       </ul>
     </div>
+  );
+}
+
+/** Send an unfinished item to another open retro: it is copied there, marked Moved here. */
+function MoveTo({ item, sessionId }: { item: Improvement; sessionId: string }) {
+  const sessions = useSessions("facilitator");
+  const change = useChange("facilitator");
+  const targets =
+    sessions.data?.retroSessions.filter((retro) => !retro.ended && retro.id !== sessionId) ?? [];
+  return (
+    <HeaderMenu
+      className="move-improvement"
+      summary="Move to…"
+      summaryProps={{ "aria-label": `Move to another retro: ${item.text}` }}
+    >
+      {(close) => (
+        <div className="popup-panel move-improvement-panel">
+          <p className="small-label popup-label">Move to</p>
+          {targets.length === 0 ? (
+            <p className="field-hint popup-label">No open retro. Create one first.</p>
+          ) : (
+            <ul className="move-improvement-options" aria-label="Open retros">
+              {targets.map((retro) => (
+                <li key={retro.id}>
+                  <button
+                    type="button"
+                    className="popup-item"
+                    disabled={change.isPending}
+                    onClick={() => {
+                      close();
+                      void change
+                        .mutateAsync({
+                          query: bringOver,
+                          variables: { id: item.id, sessionId: retro.id, text: item.text },
+                          field: "insertRetroImprovements",
+                        })
+                        .catch(() => {});
+                    }}
+                  >
+                    {retro.name}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </HeaderMenu>
   );
 }
