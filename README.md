@@ -177,8 +177,11 @@ operation allowlist in the pinned AI service.
 
 Open the assistant from the chat bubble in the bottom-right corner. You can
 expand the window or minimize it without losing a draft or interrupting a reply.
-Chats are saved in the project database and can be reopened in the same browser
-tab or deleted from the chat. An unresolved approval can also be reopened.
+Assistant replies render Markdown. Expand a tool entry to see its details and
+response as plain text. Queries appear without a prompt, and mutations appear in
+the tool list after review. Chats are saved in the project database and can be
+reopened in the same browser tab or deleted from the chat. An unresolved approval
+can also be reopened.
 Use a development stack and test data: sends go to staging and can incur usage
 charges. Card excerpts and tool results can contain sensitive text.
 

@@ -23,6 +23,7 @@ export interface ToolCallEvent {
   toolCallID: string;
   name: string;
   input: unknown;
+  rawArguments?: string;
 }
 
 /** The result returned from executing a tool. */
@@ -139,6 +140,7 @@ export function mapPlainEvent(
         toolCallID: asString(parsed['id']) ?? '',
         name: asString(parsed['name']) ?? 'unknown',
         input: extractToolInput(parsed['arguments']),
+        rawArguments: asString(parsed['arguments']),
       };
 
     case 'tool_result':

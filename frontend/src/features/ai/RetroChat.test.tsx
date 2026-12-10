@@ -35,15 +35,17 @@ vi.mock("../../lib/auth", () => {
 const graphqlUrl = "https://local.graphql.local.nhost.run/v1";
 const chatId = "aafe0010-b5ab-4bfc-a24c-45bc4a7fe955";
 const question = "What helped the team?";
+const readQuery = "query { retroQuestions { id } }";
 const mutationText =
   "mutation AddTheme($name: String!) { insertRetroTopics(objects: [{name: $name}]) { affected_rows } }";
+const readCall = {
+  id: "read",
+  name: "graphql_query",
+  requires_approval: false,
+  arguments: JSON.stringify({ query: readQuery }),
+};
 const nativeCalls = [
-  {
-    id: "read",
-    name: "graphql_query",
-    requires_approval: false,
-    arguments: JSON.stringify({ query: "query { retroQuestions { id } }" }),
-  },
+  readCall,
   {
     id: "create-theme",
     name: "graphql_mutation",
@@ -64,6 +66,33 @@ const reply = (events: string) =>
 const sentReply =
   "event: content_delta\ndata: Pairing helped \n\nevent: content_delta\ndata: me unblock reviews.\n\n";
 const done = "event: done\ndata:\n\n";
+const jsonEvent = (type: string, value: unknown) =>
+  `event: ${type}\ndata: ${JSON.stringify(value)}\n\n`;
+const textEvent = (text: string) =>
+  `event: content_delta\n${text
+    .split("\n")
+    .map((line) => `data: ${line}`)
+    .join("\n")}\n\n`;
+const schemaCall = {
+  id: "schema",
+  name: "graphql_get_schema",
+  requires_approval: false,
+  arguments: "{}",
+};
+const readResponse = '{"note":"<b>Pairing notes</b>"}';
+function resultEvent(call: (typeof nativeCalls)[number], approved = true) {
+  return jsonEvent(approved ? "tool_result" : "tool_denied", {
+    tool_call_id: call.id,
+    tool_name: call.name,
+    content: !approved
+      ? "Tool call denied by user"
+      : call.id === readCall.id
+        ? readResponse
+        : call.id === schemaCall.id
+          ? ""
+          : JSON.stringify({ result: call.id }),
+  });
+}
 
 function setup(
   role: "user" | "facilitator",
@@ -71,6 +100,9 @@ function setup(
     complete?: boolean;
     board?: boolean;
     waitForReply?: Promise<void>;
+    waitForTool?: Promise<void>;
+    markdown?: string;
+    history?: object[];
     native?: "read" | "review" | "restore";
     calls?: typeof nativeCalls;
   } = {},
@@ -100,20 +132,49 @@ function setup(
         expect(options.credentials).toBe("omit");
         await settings.waitForReply;
         if (settings.native === "review") {
+          const calls = settings.calls ?? nativeCalls;
           return reply(
-            `event: tool_approval_required\ndata: ${JSON.stringify({ tool_calls: settings.calls ?? nativeCalls })}\n\n`,
+            calls.map((call) => jsonEvent("tool_call", call)).join("") +
+              jsonEvent("tool_approval_required", { tool_calls: calls }),
           );
         }
-        const read =
-          settings.native === "read"
-            ? 'event: tool_result\ndata: {"tool_call_id":"read","tool_name":"graphql_query","content":"private native result"}\n\n'
-            : "";
-        return reply(read + sentReply + (settings.complete === false ? "" : done));
+        const finish =
+          (settings.markdown ? textEvent(settings.markdown) : sentReply) +
+          (settings.complete === false ? "" : done);
+        if (settings.native === "read") {
+          const encoder = new TextEncoder();
+          return new Response(
+            new ReadableStream({
+              async start(controller) {
+                controller.enqueue(encoder.encode(jsonEvent("tool_call", readCall)));
+                await settings.waitForTool;
+                controller.enqueue(
+                  encoder.encode(
+                    resultEvent(readCall) +
+                      jsonEvent("tool_call", schemaCall) +
+                      resultEvent(schemaCall) +
+                      finish,
+                  ),
+                );
+                controller.close();
+              },
+            }),
+            { headers: { "content-type": "text/event-stream" } },
+          );
+        }
+        return reply(finish);
       }
       if (url === `http://localhost:8090/v1/agents/sessions/${chatId}/approve-tools`) {
         expect(options.redirect).toBe("error");
         expect(options.credentials).toBe("omit");
-        return reply(`event: content_delta\ndata: Reviewed changes.\n\n${done}`);
+        const decisions = body.decisions as { tool_call_id: string; approved: boolean }[];
+        const results = decisions
+          .map(({ tool_call_id: id, approved }) => {
+            const call = (settings.calls ?? nativeCalls).find((item) => item.id === id);
+            return call ? resultEvent(call, approved) : "";
+          })
+          .join("");
+        return reply(results + textEvent("Reviewed changes.") + done);
       }
       expect(url).toBe(graphqlUrl);
       if (body.query.includes("query MyAnswers"))
@@ -163,6 +224,7 @@ function setup(
                     context: "Do not render this snapshot",
                   }),
                 },
+                ...(settings.history ?? []),
                 ...(settings.native === "restore"
                   ? [
                       {
@@ -351,11 +413,74 @@ describe("retro AI chat", () => {
     ).toEqual({ id: chatId });
   });
 
-  it("continues after native read tools without an approval request", async () => {
-    const requests = setup("facilitator", { native: "read" });
+  it("renders Markdown without loading images, raw HTML, or non-web links", async () => {
+    setup("facilitator", {
+      markdown: [
+        "## Suggested next steps",
+        "",
+        "- **Pair up**",
+        "- Use `review`",
+        "",
+        "| Theme | Action |",
+        "| --- | --- |",
+        "| Feedback | Pair |",
+        "",
+        "```text",
+        "Sample note",
+        "```",
+        "",
+        "[Handbook](https://example.test/handbook)",
+        "[Local file](file:///tmp/handbook.md)",
+        "![External image](https://example.test/tracker.png)",
+        '<img src="https://example.test/raw.png" alt="Raw image">',
+      ].join("\n"),
+    });
     await send();
+    expect(await screen.findByRole("heading", { name: "Suggested next steps" })).toBeVisible();
+    expect(screen.getByText("Pair up").tagName).toBe("STRONG");
+    expect(screen.getByText("review").tagName).toBe("CODE");
+    expect(screen.getByRole("table")).toBeVisible();
+    expect(screen.getByText("Sample note").tagName).toBe("CODE");
+    expect(screen.getByRole("link", { name: "Handbook" })).toHaveAttribute(
+      "rel",
+      "noopener noreferrer",
+    );
+    expect(screen.getByText("Local file")).toBeVisible();
+    expect(screen.queryByRole("link", { name: "Local file" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+  });
+
+  it("shows running and finished read tools collapsed without an approval request", async () => {
+    let releaseTool = () => {};
+    const waitForTool = new Promise<void>((resolve) => {
+      releaseTool = resolve;
+    });
+    const requests = setup("facilitator", { native: "read", waitForTool });
+    const user = await send();
+    const querySummary = await screen.findByText("GraphQL query");
+    try {
+      expect(within(querySummary).getByText("Running")).toBeVisible();
+      expect(querySummary.closest("details")).not.toHaveAttribute("open");
+      expect(screen.getByText(readQuery)).not.toBeVisible();
+      await user.click(querySummary);
+      expect(screen.getByText(readQuery)).toBeVisible();
+      expect(screen.queryByRole("region", { name: "Tool response" })).not.toBeInTheDocument();
+    } finally {
+      releaseTool();
+    }
     await screen.findByText("Pairing helped me unblock reviews.");
-    expect(screen.queryByText("private native result")).not.toBeInTheDocument();
+    expect(within(querySummary).getByText("Result received")).toBeVisible();
+    const schemaSummary = screen.getByText("GraphQL schema");
+    expect(schemaSummary.closest("details")).not.toHaveAttribute("open");
+    const response = await screen.findByRole("region", { name: "Tool response" });
+    expect(response).toHaveTextContent(readResponse);
+    expect(response.querySelector("b")).not.toBeInTheDocument();
+    await user.click(querySummary);
+    await waitFor(() => expect(response).not.toBeInTheDocument());
+    await user.click(schemaSummary);
+    expect(await screen.findByRole("region", { name: "Tool response" })).toHaveTextContent(
+      "Empty response",
+    );
     expect(screen.queryByText("Review proposed GraphQL changes")).not.toBeInTheDocument();
     expect(requests.some(({ decisions }) => decisions)).toBe(false);
   });
@@ -365,6 +490,7 @@ describe("retro AI chat", () => {
     const user = await send();
     await screen.findByText("Review proposed GraphQL changes");
     expect(screen.getByText(mutationText)).toBeVisible();
+    expect(screen.queryByText("GraphQL mutation")).not.toBeInTheDocument();
     expect(screen.getByText(/Pairing and reviews/)).toBeVisible();
     const submit = screen.getByRole("button", { name: "Run selected mutations" });
     expect(submit).toBeDisabled();
@@ -372,6 +498,28 @@ describe("retro AI chat", () => {
     expect(requests.some(({ decisions }) => decisions)).toBe(false);
     await user.click(submit);
     await screen.findByText("Reviewed changes.");
+    expect(screen.queryByText("Review proposed GraphQL changes")).not.toBeInTheDocument();
+    const mutations = screen.getAllByText("GraphQL mutation");
+    expect(mutations).toHaveLength(2);
+    for (const summary of mutations) expect(summary.closest("details")).not.toHaveAttribute("open");
+    const approved = screen.getByText("Approved · result received").closest("summary");
+    expect(approved).not.toBeNull();
+    expect(screen.getByText("Denied").closest("summary")).toBe(mutations[1]);
+    expect(screen.getByText(mutationText)).not.toBeVisible();
+    if (!approved) throw new Error("Missing approved tool summary");
+    expect(screen.queryByRole("region", { name: "Tool response" })).not.toBeInTheDocument();
+    await user.click(approved);
+    expect(screen.getByText(mutationText)).toBeVisible();
+    expect(await screen.findByRole("region", { name: "Tool response" })).toHaveTextContent(
+      '{"result":"create-theme"}',
+    );
+    const denied = screen.getByText("Denied").closest("summary");
+    if (!denied) throw new Error("Missing denied tool summary");
+    await user.click(approved);
+    await user.click(denied);
+    expect(await screen.findByRole("region", { name: "Tool response" })).toHaveTextContent(
+      "Tool call denied by user",
+    );
     expect(requests.find(({ decisions }) => decisions)).toMatchObject({
       role: "facilitator",
       url: `http://localhost:8090/v1/agents/sessions/${chatId}/approve-tools`,
@@ -443,12 +591,62 @@ describe("retro AI chat", () => {
     await user.click(await screen.findByRole("button", { name: "Open assistant chat" }));
     await user.click(await screen.findByRole("button", { name: "Deny mutations" }));
     await screen.findByText("Reviewed changes.");
+    expect(screen.getAllByText("GraphQL mutation")).toHaveLength(2);
+    for (const summary of screen.getAllByText("GraphQL mutation")) {
+      expect(summary.closest("details")).not.toHaveAttribute("open");
+      expect(within(summary).getByText("Denied")).toBeVisible();
+    }
     expect(requests.some(({ message }) => message)).toBe(false);
     expect(requests.find(({ decisions }) => decisions)?.decisions).toEqual([
       { tool_call_id: "read", approved: true },
       { tool_call_id: "create-theme", approved: false },
       { tool_call_id: "another-write", approved: false },
     ]);
+  });
+
+  it("restores completed tool activity and Markdown without rereading or rerunning the tools", async () => {
+    sessionStorage.setItem("retro-ai:alice:facilitator:retro:question", chatId);
+    const requests = setup("facilitator", {
+      history: [
+        { id: "past-batch", role: "assistant", content: "", toolCalls: nativeCalls.slice(0, 2) },
+        {
+          id: "past-read",
+          role: "tool",
+          toolCallID: "read",
+          toolName: "graphql_query",
+          content: "private result",
+        },
+        {
+          id: "past-denial",
+          role: "tool",
+          toolCallID: "create-theme",
+          toolName: "graphql_mutation",
+          content: "Tool call denied by user",
+        },
+        { id: "past-message", role: "assistant", content: "## Past suggestion" },
+      ],
+    });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Open assistant chat" }));
+    expect(await screen.findByRole("heading", { name: "Past suggestion" })).toBeVisible();
+    const querySummary = screen.getByText("GraphQL query");
+    expect(querySummary.closest("details")).not.toHaveAttribute("open");
+    expect(within(querySummary).getByText("Result received")).toBeVisible();
+    const mutationSummary = screen.getByText("GraphQL mutation");
+    expect(mutationSummary.closest("details")).not.toHaveAttribute("open");
+    expect(within(mutationSummary).getByText("Denied")).toBeVisible();
+    await user.click(mutationSummary);
+    expect(screen.getByText(mutationText)).toBeVisible();
+    expect(await screen.findByRole("region", { name: "Tool response" })).toHaveTextContent(
+      "Tool call denied by user",
+    );
+    expect(screen.queryByText("private result")).not.toBeInTheDocument();
+    await user.click(mutationSummary);
+    await user.click(querySummary);
+    expect(await screen.findByRole("region", { name: "Tool response" })).toHaveTextContent(
+      "private result",
+    );
+    expect(requests.some(({ message, decisions }) => message || decisions)).toBe(false);
   });
 
   it("enforces the actual byte budget for large facilitator snapshots", () => {

@@ -15,8 +15,9 @@ import {
   facilitationContext,
   minimalBoardContext,
   questionContext,
-  shownMessage,
 } from "./api";
+import { ChatMarkdown } from "./ChatMarkdown";
+import { ToolActivity } from "./ToolActivity";
 import {
   mutationPreviews,
   pendingToolCalls,
@@ -24,13 +25,20 @@ import {
   type ToolCall,
   toolDecisions,
 } from "./ToolApproval";
+import {
+  historyToolKey,
+  recordTool,
+  restoreTranscript,
+  settleTools,
+  type TranscriptEntry,
+  toolPreview,
+} from "./transcript";
 
 type Approval = {
   mutations: ReturnType<typeof mutationPreviews>;
   decide: (ids: string[]) => void;
 };
 
-type Line = { id: string; role: "user" | "assistant"; text: string; draftable?: boolean };
 type Props = {
   appRole: AppRole;
   sessionId: string;
@@ -70,7 +78,7 @@ export function RetroChat({
   const composer = useRef<HTMLTextAreaElement>(null);
   const nextFocus = useRef<"launcher" | "heading" | null>(null);
   const followLatest = useRef(true);
-  const [lines, setLines] = useState<Line[]>([]);
+  const [lines, setLines] = useState<TranscriptEntry[]>([]);
   const [input, setInput] = useState("");
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -165,7 +173,10 @@ export function RetroChat({
         // Refresh persisted history on the next attempt; a tool batch may have
         // been stored by the service before the stream disconnected.
         handle.current = null;
-        if (mounted.current && !operation.signal.aborted) setError(failure);
+        if (mounted.current && !operation.signal.aborted) {
+          setLines(settleTools);
+          setError(failure);
+        }
       })
       .finally(() => {
         if (pending.current === operation && mounted.current) {
@@ -185,20 +196,7 @@ export function RetroChat({
     operation.signal.throwIfAborted();
     handle.current = existing;
     setHasChat(true);
-    setLines(
-      existing.history.flatMap((item) =>
-        item.type === "user" || item.type === "assistant"
-          ? [
-              {
-                id: item.id,
-                role: item.type,
-                text: item.type === "user" ? shownMessage(item.content) : item.content,
-                draftable: item.type === "assistant",
-              },
-            ]
-          : [],
-      ),
-    );
+    setLines(restoreTranscript(existing.history));
     return existing;
   }
 
@@ -235,9 +233,20 @@ export function RetroChat({
   async function consumeReply(
     conversation: AgentSession,
     operation: AbortController,
-    first: { message: string } | { calls: readonly ToolCall[] },
+    first: { message: string } | { calls: readonly ToolCall[]; historyId?: string },
   ) {
     const assistantId = crypto.randomUUID();
+    const activityIds = new Map<string, string>();
+    if ("calls" in first && first.historyId) {
+      for (const { id } of first.calls) activityIds.set(id, historyToolKey(first.historyId, id));
+    }
+    function activityId(callId: string) {
+      const existing = activityIds.get(callId);
+      if (existing) return existing;
+      const id = `tool:${crypto.randomUUID()}`;
+      activityIds.set(callId, id);
+      return id;
+    }
     let answer = "";
     let stopped = false;
     let done = false;
@@ -254,6 +263,23 @@ export function RetroChat({
         }
         reviewed = true;
         accessToken();
+        const calls = next.calls.map((call) => ({
+          call,
+          id: activityId(call.id),
+          preview: toolPreview(call),
+        }));
+        setLines((prior) =>
+          calls.reduce(
+            (entries, { call, id, preview }) =>
+              recordTool(entries, {
+                id,
+                name: call.name,
+                status: call.name === "graphql_mutation" ? "review" : "running",
+                preview,
+              }),
+            prior,
+          ),
+        );
         const decisions = await reviewTools(
           next.calls,
           AbortSignal.any([operation.signal, store.getDataSignal()]),
@@ -261,6 +287,20 @@ export function RetroChat({
         // Recheck the account and role and give the continuation a new network
         // deadline. The time spent reviewing doesn't consume either request's budget.
         const request = options(operation, replyTimeout);
+        setLines((prior) =>
+          calls.reduce((entries, { call, id }) => {
+            const approved = decisions.find(({ toolCallID }) => toolCallID === call.id)?.approved;
+            return recordTool(entries, {
+              id,
+              name: call.name,
+              status: !approved
+                ? "denied"
+                : call.name === "graphql_mutation"
+                  ? "approved"
+                  : "running",
+            });
+          }, prior),
+        );
         return {
           stream: conversation.resumeToolDecisions(decisions, request),
           signal: request.signal,
@@ -276,8 +316,32 @@ export function RetroChat({
           // Close the paused stream; the service persists the batch before emitting it.
           break;
         }
-        if (event.type === "tool_result" && event.toolName === "graphql_mutation")
-          void api.invalidate();
+        if (event.type === "tool_call") {
+          const id = `tool:${crypto.randomUUID()}`;
+          activityIds.set(event.toolCallID, id);
+          const preview = toolPreview({ ...event, id });
+          setLines((prior) =>
+            recordTool(prior, {
+              id,
+              name: event.name,
+              status: event.name === "graphql_mutation" ? "review" : "running",
+              preview,
+            }),
+          );
+        }
+        if (event.type === "tool_result" || event.type === "tool_denied") {
+          const id = activityId(event.toolCallID);
+          setLines((prior) =>
+            recordTool(prior, {
+              id,
+              name: event.toolName,
+              status: event.type === "tool_denied" ? "denied" : "returned",
+              response: event.content,
+            }),
+          );
+          if (event.type === "tool_result" && event.toolName === "graphql_mutation")
+            void api.invalidate();
+        }
         if (event.type === "done") done = true;
         if (event.type === "stop_reason") {
           stopped = true;
@@ -291,7 +355,7 @@ export function RetroChat({
           const firstDelta = !answer;
           answer += event.content;
           if (!answer) continue;
-          const line: Line = { id: assistantId, role: "assistant", text: answer };
+          const line: TranscriptEntry = { id: assistantId, role: "assistant", text: answer };
           setLines((prior) =>
             firstDelta
               ? [...prior, line]
@@ -307,11 +371,16 @@ export function RetroChat({
         if (!done || (!answer && !stopped && !reviewed)) throw new Error("Incomplete reply");
       }
     }
+    setLines(settleTools);
     if (!stopped) {
       setNotice("The assistant replied.");
       if (answer.trim() && !reviewed) {
         setLines((prior) =>
-          prior.map((line) => (line.id === assistantId ? { ...line, draftable: true } : line)),
+          prior.map((line) =>
+            line.role === "assistant" && line.id === assistantId
+              ? { ...line, draftable: true }
+              : line,
+          ),
         );
       }
     }
@@ -320,7 +389,10 @@ export function RetroChat({
   async function resumePending(conversation: AgentSession, operation: AbortController) {
     const calls = pendingToolCalls(conversation.history);
     if (!calls.length) return false;
-    await consumeReply(conversation, operation, { calls });
+    await consumeReply(conversation, operation, {
+      calls,
+      historyId: conversation.history.at(-1)?.id,
+    });
     return true;
   }
 
@@ -509,28 +581,38 @@ export function RetroChat({
           )}
           {lines.length > 0 && (
             <ol className="retro-chat-messages" aria-label="Chat messages">
-              {lines.map((line) => (
-                <li key={line.id} className={`retro-chat-line retro-chat-${line.role}`}>
-                  <strong>{line.role === "user" ? "You" : "Assistant"}</strong>
-                  <p>{line.text}</p>
-                  {onDraft &&
-                    line.draftable &&
-                    Array.from(line.text.trim()).length <= maxMessage && (
-                      <button
-                        type="button"
-                        className="secondary-button"
-                        disabled={busy || disabled || draftBlocked}
-                        onClick={() => {
-                          onDraft(line.text.trim());
-                          // The card editor takes focus; don't send it back to the launcher.
-                          setOpen(false);
-                        }}
-                      >
-                        Use as card draft
-                      </button>
+              {lines.map((line) =>
+                line.role === "tool" ? (
+                  line.status !== "review" && <ToolActivity key={line.id} {...line} />
+                ) : (
+                  <li key={line.id} className={`retro-chat-line retro-chat-${line.role}`}>
+                    <strong className="retro-chat-speaker">
+                      {line.role === "user" ? "You" : "Assistant"}
+                    </strong>
+                    {line.role === "assistant" ? (
+                      <ChatMarkdown>{line.text}</ChatMarkdown>
+                    ) : (
+                      <p>{line.text}</p>
                     )}
-                </li>
-              ))}
+                    {onDraft &&
+                      line.draftable &&
+                      Array.from(line.text.trim()).length <= maxMessage && (
+                        <button
+                          type="button"
+                          className="secondary-button"
+                          disabled={busy || disabled || draftBlocked}
+                          onClick={() => {
+                            onDraft(line.text.trim());
+                            // The card editor takes focus; don't send it back to the launcher.
+                            setOpen(false);
+                          }}
+                        >
+                          Use as card draft
+                        </button>
+                      )}
+                  </li>
+                ),
+              )}
             </ol>
           )}
           {approval && (
@@ -542,11 +624,13 @@ export function RetroChat({
           )}
         </section>
         <footer className="retro-chat-footer">
-          {draftBlocked && onDraft && lines.some((line) => line.draftable) && (
-            <p className="field-hint">
-              Save or clear your current card draft before copying a suggestion.
-            </p>
-          )}
+          {draftBlocked &&
+            onDraft &&
+            lines.some((line) => line.role === "assistant" && line.draftable) && (
+              <p className="field-hint">
+                Save or clear your current card draft before copying a suggestion.
+              </p>
+            )}
           {error && (
             <p role="alert" className="form-error">
               {error}
