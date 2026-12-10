@@ -10,7 +10,7 @@ import type { AgentHistoryMessage } from './history';
 /** The stream returned by {@link AgentSession.sendMessage}. */
 export interface AgentResponseStream extends AsyncIterable<AgentEvent> {}
 
-interface ApprovalDecision {
+export interface ApprovalDecision {
   toolCallID: string;
   approved: boolean;
 }
@@ -21,6 +21,10 @@ interface WireApprovalDecision {
 }
 
 type StreamRequest = (signal: AbortSignal) => Promise<Response>;
+
+function wireDecisions(decisions: ApprovalDecision[]): WireApprovalDecision[] {
+  return decisions.map(({ toolCallID, approved }) => ({ tool_call_id: toolCallID, approved }));
+}
 
 /**
  * A handle to an existing agent session. Create one with `Client.newAgentSession`,
@@ -65,8 +69,17 @@ export class AgentSession {
    * with events from the approval response.
    */
   sendMessage(message: string, options?: RequestInit): AgentResponseStream {
-    const messagesURL = `${this.baseURL}/agents/sessions/${this.id}/messages`;
-    const approveURL = `${this.baseURL}/agents/sessions/${this.id}/approve-tools`;
+    return this.stream('messages', { message }, options);
+  }
+
+  /** Continue a pending tool batch restored from persisted session history. */
+  resumeToolDecisions(decisions: ApprovalDecision[], options?: RequestInit): AgentResponseStream {
+    return this.stream('approve-tools', { decisions: wireDecisions(decisions) }, options);
+  }
+
+  private stream(path: 'messages' | 'approve-tools', body: unknown, options?: RequestInit): AgentResponseStream {
+    const sessionURL = `${this.baseURL}/agents/sessions/${this.id}`;
+    const approveURL = `${sessionURL}/approve-tools`;
 
     const post = (
       url: string,
@@ -86,7 +99,7 @@ export class AgentSession {
     };
 
     return iterateAgentStream(
-      (signal) => post(messagesURL, { message }, signal),
+      (signal) => post(`${sessionURL}/${path}`, body, signal),
       (decisions, signal) => post(approveURL, { decisions }, signal),
       options?.signal,
     );
@@ -248,13 +261,8 @@ function iterateAgentStream(
           }
           decisionSubmitted = true;
 
-          const wireDecisions = decisions.map(({ toolCallID, approved }) => ({
-            tool_call_id: toolCallID,
-            approved,
-          }));
-
           try {
-            nextRequest = submitApproval(wireDecisions, controller.signal)
+            nextRequest = submitApproval(wireDecisions(decisions), controller.signal)
               .then(ensureSuccessfulResponse)
               .then((nextResponse) => {
                 continuationResponse = nextResponse;

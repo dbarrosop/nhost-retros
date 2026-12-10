@@ -4,6 +4,7 @@
 `dcae36b8bcc327947dadba556ad3abbd7fca072d`, included under its MIT license.
 The published SDK pinned by this app does not yet export the AI client.
 The adjacent adapters reuse the published SDK's fetch and GraphQL modules.
-One local patch exposes the `done` event so an interrupted stream does not
-become a copyable card draft.
+Local patches expose the `done` event so an interrupted stream does not
+become a copyable card draft, and expose `resumeToolDecisions` so restored
+sessions can continue an unresolved native approval using the same SSE parser.
 Remove this snapshot once a published SDK exposes the same AI API.

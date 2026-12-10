@@ -153,21 +153,27 @@ needed for the default stack. Keep the published port on a trusted development
 network. If the browser runs on another machine, set `VITE_RETRO_AI_URL` to a
 browser-reachable AI base URL ending in `/v1`.
 
-- **Participants:** Open the Reflection assistant on an active question. It
-  sees only the question and what you type. Copy a suggestion into the card
-  editor, revise it, and save it yourself.
-- **Facilitators:** Open the Facilitation assistant on a question board to
-  suggest themes, card groupings, or follow-ups. A send includes excerpts from
-  that board, existing theme names, and follow-up actions, but no author/account
-  fields or ticket URL fields. Review suggestions before applying them with the
-  existing board controls.
+- **Participants:** Open the Reflection assistant on an active question to
+  draft a card. You can copy a suggestion to the editor or ask the assistant
+  to propose saving it.
+- **Facilitators:** Open the Facilitation assistant on a question board for
+  themes, grouping, or follow-ups. The app supplies a bounded initial board
+  snapshot. Specify the owner when asking to create a follow-up.
+
+Both agents use the AI service's native GraphQL tools. Queries run without
+confirmation and can read anything the signed-in role is allowed to see, not
+just the current question. Tool results may be shared with the AI gateway.
+For mutations, the chat shows the GraphQL document and variables. Select the
+mutations you want to run and confirm, or deny them all. Hasura checks the
+same role permissions when the service executes a tool. There is no agent
+operation allowlist in the pinned AI service.
 
 Open the assistant from the chat bubble in the bottom-right corner. You can
 expand the window or minimize it without losing a draft or interrupting a reply.
 Chats are saved in the project database and can be reopened in the same browser
-tab or deleted from the chat. The agents have no tools or ability to change retro
-content. Use a development stack and test data: sends go to staging and can
-incur usage charges. Card excerpts can still contain sensitive text.
+tab or deleted from the chat. An unresolved approval can also be reopened.
+Use a development stack and test data: sends go to staging and can incur usage
+charges. Card excerpts and tool results can contain sensitive text.
 
 If setup fails, inspect `(cd backend && nhost dev compose logs run-ai)`.
 Startup does not reset or force an existing dirty migration. For a disposable

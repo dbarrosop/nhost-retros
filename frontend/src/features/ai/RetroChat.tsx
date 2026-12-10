@@ -5,7 +5,7 @@ import { useAuth } from "../../lib/auth";
 import { isUuid } from "../../lib/ids";
 import { type AppRole, useRetroApi } from "../../lib/retro-api";
 import { plainText } from "../../lib/text";
-import type { AgentSession } from "../../vendor/nhost-ai/ai/session";
+import type { AgentResponseStream, AgentSession } from "../../vendor/nhost-ai/ai/session";
 import { ConfirmAction } from "../sessions/controls";
 import agents from "./agents.json";
 import {
@@ -17,6 +17,18 @@ import {
   questionContext,
   shownMessage,
 } from "./api";
+import {
+  mutationPreviews,
+  pendingToolCalls,
+  ToolApproval,
+  type ToolCall,
+  toolDecisions,
+} from "./ToolApproval";
+
+type Approval = {
+  mutations: ReturnType<typeof mutationPreviews>;
+  decide: (ids: string[]) => void;
+};
 
 type Line = { id: string; role: "user" | "assistant"; text: string; draftable?: boolean };
 type Props = {
@@ -33,6 +45,7 @@ const prompts = {
   facilitator: ["Suggest themes and groups", "Draft follow-up actions"],
 };
 const maxMessage = 4000;
+const replyTimeout = 300_000;
 
 export function RetroChat({
   appRole: role,
@@ -62,6 +75,7 @@ export function RetroChat({
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [approval, setApproval] = useState<Approval | null>(null);
   const [hasChat, setHasChat] = useState(() => isUuid(sessionStorage.getItem(storageKey) ?? ""));
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -144,6 +158,9 @@ export function RetroChat({
     setNotice("");
     void work(operation)
       .catch(() => {
+        // Refresh persisted history on the next attempt; a tool batch may have
+        // been stored by the service before the stream disconnected.
+        handle.current = null;
         if (mounted.current && !operation.signal.aborted) setError(failure);
       })
       .finally(() => {
@@ -181,14 +198,112 @@ export function RetroChat({
     return existing;
   }
 
+  async function reviewTools(calls: readonly ToolCall[], signal: AbortSignal) {
+    if (
+      !calls.length ||
+      new Set(calls.map(({ id }) => id)).size !== calls.length ||
+      calls.some(({ id }) => !id)
+    ) {
+      throw new Error("Invalid pending tool batch");
+    }
+    const mutations = mutationPreviews(calls);
+    let selected: string[] = [];
+    if (mutations.length) {
+      selected = await new Promise<string[]>((resolve, reject) => {
+        signal.throwIfAborted();
+        const abort = () => reject(signal.reason);
+        signal.addEventListener("abort", abort, { once: true });
+        setApproval({
+          mutations,
+          decide: (ids) => {
+            signal.removeEventListener("abort", abort);
+            resolve(ids);
+          },
+        });
+      }).finally(() => {
+        if (mounted.current) setApproval(null);
+      });
+    }
+    signal.throwIfAborted();
+    return toolDecisions(calls, mutations, selected);
+  }
+
+  async function consumeReply(
+    stream: AgentResponseStream,
+    operation: AbortController,
+    signal: AbortSignal,
+    afterApproval = false,
+  ) {
+    const assistantId = crypto.randomUUID();
+    let answer = "";
+    let stopped = false;
+    let done = false;
+    let reviewed = afterApproval;
+    for await (const event of stream) {
+      signal.throwIfAborted();
+      if (event.type === "error") throw new Error("Chat failed");
+      if (event.type === "approval_required") {
+        reviewed = true;
+        const decisions = await reviewTools(event.toolCalls, signal);
+        options(operation, replyTimeout); // Recheck the account and role before executing.
+        await event.respond(decisions);
+      }
+      if (event.type === "tool_result" && event.toolName === "graphql_mutation")
+        void api.invalidate();
+      if (event.type === "done") done = true;
+      if (event.type === "stop_reason") {
+        stopped = true;
+        setNotice(
+          event.reason === "max_tokens"
+            ? "The reply was cut short."
+            : "The assistant declined to answer.",
+        );
+      }
+      if (event.type === "content_delta") {
+        const first = !answer;
+        answer += event.content;
+        if (!answer) continue;
+        const line: Line = { id: assistantId, role: "assistant", text: answer };
+        setLines((prior) =>
+          first ? [...prior, line] : prior.map((item) => (item.id === assistantId ? line : item)),
+        );
+      }
+    }
+    signal.throwIfAborted();
+    if (!done || (!answer && !stopped && !reviewed)) throw new Error("Incomplete reply");
+    if (!stopped) {
+      setNotice("The assistant replied.");
+      if (answer.trim() && !reviewed) {
+        setLines((prior) =>
+          prior.map((line) => (line.id === assistantId ? { ...line, draftable: true } : line)),
+        );
+      }
+    }
+  }
+
+  async function resumePending(conversation: AgentSession, operation: AbortController) {
+    const calls = pendingToolCalls(conversation.history);
+    if (!calls.length) return false;
+    const decisionRequest = options(operation, replyTimeout);
+    const decisions = await reviewTools(calls, decisionRequest.signal);
+    const request = options(operation, replyTimeout);
+    await consumeReply(
+      conversation.resumeToolDecisions(decisions, request),
+      operation,
+      request.signal,
+      true,
+    );
+    return true;
+  }
+
   function show() {
     nextFocus.current = "heading";
     setOpen(true);
     if (hasChat && !handle.current) {
-      run(
-        restore,
-        "We couldn’t restore this chat. Check your connection or delete the chat to start over.",
-      );
+      run(async (operation) => {
+        const conversation = await restore(operation);
+        if (conversation) await resumePending(conversation, operation);
+      }, "We couldn’t restore this chat. Check your connection or delete the chat to start over.");
     }
   }
 
@@ -227,55 +342,28 @@ export function RetroChat({
         if (!question) throw new Error("Question unavailable");
         context = { question: question.text };
       }
+      const wasLoaded = Boolean(handle.current);
+      const existing = await restore(operation);
+      if (!wasLoaded && existing && (await resumePending(existing, operation))) return;
       const conversation =
-        (await restore(operation)) ??
+        existing ??
         (await client.newAgentSession({ agentID: agents[role] }, options(operation, 12_000)));
       operation.signal.throwIfAborted();
       handle.current = conversation;
       setHasChat(true);
       sessionStorage.setItem(storageKey, conversation.id);
-      const assistantId = crypto.randomUUID();
       setLines((prior) => [...prior, { id: crypto.randomUUID(), role: "user", text: message }]);
       setInput("");
-      let answer = "";
-      let stopped = false;
-      let done = false;
-      const request = options(operation, 155_000);
-      for await (const event of conversation.sendMessage(
-        JSON.stringify({ retroChat: 1, message, context }),
-        request,
-      )) {
-        request.signal?.throwIfAborted();
-        if (event.type === "error" || event.type === "approval_required")
-          throw new Error("Chat failed");
-        if (event.type === "done") done = true;
-        if (event.type === "stop_reason") {
-          stopped = true;
-          setNotice(
-            event.reason === "max_tokens"
-              ? "The reply was cut short."
-              : "The assistant declined to answer.",
-          );
-        }
-        if (event.type === "content_delta") {
-          const first = !answer;
-          answer += event.content;
-          if (!answer) continue;
-          const line: Line = { id: assistantId, role: "assistant", text: answer };
-          setLines((prior) =>
-            first ? [...prior, line] : prior.map((item) => (item.id === assistantId ? line : item)),
-          );
-        }
-      }
-      request.signal?.throwIfAborted();
-      if (!done || (!answer && !stopped)) throw new Error("Incomplete reply");
-      if (answer.trim() && !stopped) {
-        setNotice("The assistant replied.");
-        setLines((prior) =>
-          prior.map((line) => (line.id === assistantId ? { ...line, draftable: true } : line)),
-        );
-      }
-    }, "The assistant couldn’t finish this message. Check the connection and your access, then try again.");
+      const request = options(operation, replyTimeout);
+      await consumeReply(
+        conversation.sendMessage(
+          JSON.stringify({ retroChat: 1, message, sessionId, questionId, context }),
+          request,
+        ),
+        operation,
+        request.signal,
+      );
+    }, "The assistant couldn’t finish. Check your connection and reopen the chat to review any pending changes.");
   }
 
   return (
@@ -367,7 +455,9 @@ export function RetroChat({
             {role === "user"
               ? "Sending shares this question and what you type with the AI gateway, not other participants."
               : "Sending shares excerpts from this question’s cards, theme names and follow-up actions with the AI gateway."}{" "}
-            Chats are stored by this project. The assistant never changes retro content.
+            The assistant can also read data your current role can access; tool results may be
+            shared with the AI gateway. GraphQL changes require your approval. Chats are stored by
+            this project.
           </p>
           {lines.length === 0 && !hasChat && (
             <div className="retro-chat-empty">
@@ -421,6 +511,13 @@ export function RetroChat({
               ))}
             </ol>
           )}
+          {approval && (
+            <ToolApproval
+              mutations={approval.mutations}
+              disabled={disabled}
+              onDecide={approval.decide}
+            />
+          )}
         </section>
         <footer className="retro-chat-footer">
           {draftBlocked && onDraft && lines.some((line) => line.draftable) && (
@@ -434,7 +531,13 @@ export function RetroChat({
             </p>
           )}
           <p role="status" className="retro-chat-status">
-            {disabled ? "Chat is unavailable right now." : busy ? "Working on your chat…" : notice}
+            {disabled
+              ? "Chat is unavailable right now."
+              : approval
+                ? "Waiting for your approval…"
+                : busy
+                  ? "Working on your chat…"
+                  : notice}
           </p>
           <form
             className="retro-chat-composer"

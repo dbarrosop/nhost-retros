@@ -33,7 +33,7 @@ export function createRetroAi() {
   };
 }
 
-export function chatOptions(token: string, role: AppRole, signal: AbortSignal): RequestInit {
+export function chatOptions(token: string, role: AppRole, signal: AbortSignal) {
   return { headers: { Authorization: `Bearer ${token}`, "X-Hasura-Role": role }, signal };
 }
 

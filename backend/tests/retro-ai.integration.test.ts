@@ -22,6 +22,16 @@ describe("AI chat on the app's GraphQL endpoint", () => {
     const db = await connect(target);
     let retroId: string | undefined;
     try {
+      const configured = await db.query<{ tools_config: unknown }>(
+        "SELECT tools_config FROM ai.agents WHERE id = ANY($1::uuid[])",
+        [Object.values(agents)],
+      );
+      expect(configured.rows).toHaveLength(2);
+      for (const agent of configured.rows) {
+        expect(agent.tools_config).toMatchObject({
+          graphql: { require_approval_queries: false, require_approval_mutations: true },
+        });
+      }
       // Chat permissions require an enrolled participant, even for an empty board.
       const created = await db.query<{ id: string }>(
         "INSERT INTO retro_sessions(name) VALUES('AI chat acceptance') RETURNING id",

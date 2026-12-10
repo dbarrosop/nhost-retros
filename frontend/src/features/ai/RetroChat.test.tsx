@@ -29,16 +29,51 @@ vi.mock("../../lib/auth", () => {
 const graphqlUrl = "https://local.graphql.local.nhost.run/v1";
 const chatId = "aafe0010-b5ab-4bfc-a24c-45bc4a7fe955";
 const question = "What helped the team?";
+const mutationText =
+  "mutation AddTheme($name: String!) { insertRetroTopics(objects: [{name: $name}]) { affected_rows } }";
+const nativeCalls = [
+  {
+    id: "read",
+    name: "graphql_query",
+    requires_approval: false,
+    arguments: JSON.stringify({ query: "query { retroQuestions { id } }" }),
+  },
+  {
+    id: "create-theme",
+    name: "graphql_mutation",
+    requires_approval: true,
+    arguments: JSON.stringify({ query: mutationText, variables: { name: "Pairing and reviews" } }),
+  },
+  {
+    id: "another-write",
+    name: "graphql_mutation",
+    requires_approval: true,
+    arguments: JSON.stringify({
+      query: 'mutation { updateRetroTopics(where: {}, _set: {name: "Other"}) { affected_rows } }',
+    }),
+  },
+];
+const reply = (events: string) =>
+  new Response(events, { headers: { "content-type": "text/event-stream" } });
+const sentReply =
+  "event: content_delta\ndata: Pairing helped \n\nevent: content_delta\ndata: me unblock reviews.\n\n";
+const done = "event: done\ndata:\n\n";
 
 function setup(
   role: "user" | "facilitator",
-  settings: { complete?: boolean; board?: boolean; waitForReply?: Promise<void> } = {},
+  settings: {
+    complete?: boolean;
+    board?: boolean;
+    waitForReply?: Promise<void>;
+    native?: "read" | "review" | "restore";
+  } = {},
 ) {
   const requests: {
     url: string;
     query?: string;
     variables?: object;
     message?: string;
+    decisions?: { tool_call_id: string; approved: boolean }[];
     role: string | null;
   }[] = [];
   vi.stubGlobal(
@@ -52,11 +87,21 @@ function setup(
         expect(options.redirect).toBe("error");
         expect(options.credentials).toBe("omit");
         await settings.waitForReply;
-        return new Response(
-          "event: content_delta\ndata: Pairing helped \n\nevent: content_delta\ndata: me unblock reviews.\n\n" +
-            (settings.complete === false ? "" : "event: done\ndata:\n\n"),
-          { headers: { "content-type": "text/event-stream" } },
-        );
+        if (settings.native === "review") {
+          return reply(
+            `event: tool_approval_required\ndata: ${JSON.stringify({ tool_calls: nativeCalls })}\n\n`,
+          );
+        }
+        const read =
+          settings.native === "read"
+            ? 'event: tool_result\ndata: {"tool_call_id":"read","tool_name":"graphql_query","content":"private native result"}\n\n'
+            : "";
+        return reply(read + sentReply + (settings.complete === false ? "" : done));
+      }
+      if (url === `http://localhost:8090/v1/agents/sessions/${chatId}/approve-tools`) {
+        expect(options.redirect).toBe("error");
+        expect(options.credentials).toBe("omit");
+        return reply(`event: content_delta\ndata: Reviewed changes.\n\n${done}`);
       }
       expect(url).toBe(graphqlUrl);
       if (body.query.includes("query MyAnswers"))
@@ -106,6 +151,16 @@ function setup(
                     context: "Do not render this snapshot",
                   }),
                 },
+                ...(settings.native === "restore"
+                  ? [
+                      {
+                        id: "pending-batch",
+                        role: "assistant",
+                        content: "",
+                        toolCalls: nativeCalls,
+                      },
+                    ]
+                  : []),
               ],
             },
           },
@@ -209,6 +264,8 @@ describe("retro AI chat", () => {
     expect(JSON.parse(call?.message ?? "")).toEqual({
       retroChat: 1,
       message: "Help me reflect",
+      sessionId: "retro",
+      questionId: "question",
       context: { question },
     });
     expect(
@@ -268,6 +325,53 @@ describe("retro AI chat", () => {
     expect(
       requests.find(({ query }) => query?.includes("mutation DeleteRetroChat"))?.variables,
     ).toEqual({ id: chatId });
+  });
+
+  it("continues after native read tools without an approval request", async () => {
+    const requests = setup("facilitator", { native: "read" });
+    await send();
+    await screen.findByText("Pairing helped me unblock reviews.");
+    expect(screen.queryByText("private native result")).not.toBeInTheDocument();
+    expect(screen.queryByText("Review proposed GraphQL changes")).not.toBeInTheDocument();
+    expect(requests.some(({ decisions }) => decisions)).toBe(false);
+  });
+
+  it("shows native mutation inputs and approves only checked mutations in a mixed batch", async () => {
+    const requests = setup("facilitator", { native: "review" });
+    const user = await send();
+    await screen.findByText("Review proposed GraphQL changes");
+    expect(screen.getByText(mutationText)).toBeVisible();
+    expect(screen.getByText(/Pairing and reviews/)).toBeVisible();
+    const submit = screen.getByRole("button", { name: "Run selected mutations" });
+    expect(submit).toBeDisabled();
+    await user.click(screen.getByRole("checkbox", { name: "Approve mutation 1" }));
+    expect(requests.some(({ decisions }) => decisions)).toBe(false);
+    await user.click(submit);
+    await screen.findByText("Reviewed changes.");
+    expect(requests.find(({ decisions }) => decisions)).toMatchObject({
+      role: "facilitator",
+      url: `http://localhost:8090/v1/agents/sessions/${chatId}/approve-tools`,
+      decisions: [
+        { tool_call_id: "read", approved: true },
+        { tool_call_id: "create-theme", approved: true },
+        { tool_call_id: "another-write", approved: false },
+      ],
+    });
+  });
+
+  it("restores an unanswered native approval and can deny the writes without sending a new message", async () => {
+    sessionStorage.setItem("retro-ai:alice:facilitator:retro:question", chatId);
+    const requests = setup("facilitator", { native: "restore" });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Open assistant chat" }));
+    await user.click(await screen.findByRole("button", { name: "Deny mutations" }));
+    await screen.findByText("Reviewed changes.");
+    expect(requests.some(({ message }) => message)).toBe(false);
+    expect(requests.find(({ decisions }) => decisions)?.decisions).toEqual([
+      { tool_call_id: "read", approved: true },
+      { tool_call_id: "create-theme", approved: false },
+      { tool_call_id: "another-write", approved: false },
+    ]);
   });
 
   it("enforces the actual byte budget for large facilitator snapshots", () => {
