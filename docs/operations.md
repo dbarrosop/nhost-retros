@@ -7,11 +7,9 @@ not deploy, link a cloud project, or need production SMTP/URLs. The developer
 ## Prerequisites and commands
 
 - Node 24.22.1, pnpm 12.3.4, a local Unix-socket Docker daemon, and Docker
-  Compose with `up --wait`. Use a build of the Nhost CLI that passes Run service
-  arguments to the image entrypoint and starts Run services before project
-  migrations. Until the pinned CLI contains both fixes, put the patched binary
-  on `PATH` inside `nix develop`. Start Docker separately; remote Docker
-  contexts/hosts are refused.
+  Compose with `up --wait`. Use `nix develop` for the pinned Nhost CLI, which
+  preserves the AI image entrypoint and starts Run services before project
+  migrations. Start Docker separately; remote Docker contexts/hosts are refused.
 - Playwright npm **1.61.1**, with its matching Chromium and headless shell.
   `nix develop` exports `PLAYWRIGHT_BROWSERS_PATH` from the pinned **nixpkgs**
   driver, not `nhost.playwright-driver` (that overlay currently has a different
@@ -199,8 +197,9 @@ The ignored, mode-0700 `.local-test` contains:
 - `project/.secrets`: mode-0600 throwaway random secrets and a matching RSA JWT
   keypair. `backend/.secrets.example` lists names only. Never copy developer secrets.
 - `runtime/`: generated Compose/configuration files, which **contain secrets**.
-- `auth-baseline.json`: schema-only Auth and AI dump, baseline role rows and
-  extension versions captured before application SQL, bound to the Auth, AI, and
+- `auth-baseline.json`: schema-only Auth and AI dump (including Hasura catalog
+  definitions needed by AI's event trigger), baseline role rows and extension
+  versions. Captured before application SQL and bound to the Auth, AI, and
   Postgres image IDs and database identity. No participant data/passwords.
 
 Guards validate the marker, local Docker transport, Compose project/file labels,
@@ -280,10 +279,12 @@ Migration files must not contain top-level transaction control: the application
 runner owns the transaction that applies SQL and records its checksum together.
 
 `pnpm test:migrations` creates a randomly named `retro_scratch_<20 hex>` database
-using template0 in that verified test Postgres. It installs the pinned citext and
-pgcrypto extensions, restores the schema-only baseline/role rows, then performs
-up/down/up. Normalized full scratch-schema dumps and Auth roles must match the
-baseline after down and the first application after reapply. Cleanup runs even on
+using template0 in that verified test Postgres. It installs the pinned service
+extensions (`citext`, `pgcrypto`, `vector`, `http`, and `pg_jsonschema`), restores
+schema definitions and Auth role rows, then performs up/down/up. If the stored
+baseline format is outdated, destroy and reprovision the disposable target.
+Normalized full scratch-schema dumps and Auth roles must match the baseline
+after down and the first application after reapply. Cleanup runs even on
 failure and drops **only** the minted scratch database. Neither live API database
 receives `down.sql`. Database identifiers are allowlisted random names and quoted
 with pg's identifier escaper (Postgres does not accept parameters for identifiers).
@@ -701,6 +702,10 @@ reviews them; never guess backend URLs or commit credentials.
   Confirm the deployed bundle targets the approved backend, not localhost. No
   admin secret, database URL, signing key or SMTP password belongs in any `VITE_*`
   variable, static file, source map, CI artifact or browser storage.
+- Define the AI Run secrets from `backend/run-ai.toml`: `POSTGRES_CONNECTION`
+  (the target project’s authenticated internal database URL), `HASURA_GRAPHQL_ADMIN_SECRET`,
+  `NHOST_WEBHOOK_SECRET`, `NHOST_STAGING_AIGW_KEY`, and `NHOST_STAGING_APP_ID`.
+  Use the project’s secret manager; do not reuse the local database URL in cloud.
 - Auth client URL, explicit allowed redirects and **exact** SPA CORS origins for
   Auth, both GraphQL engines and AI. The checked-in backend is a local development
   config (`corsDomain=['*']`, Hasura `devMode=true`, `enableConsole=true`); do not

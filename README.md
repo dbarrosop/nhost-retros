@@ -126,19 +126,26 @@ your ignored `backend/.secrets`:
 ```dotenv
 NHOST_STAGING_AIGW_KEY='...'
 NHOST_STAGING_APP_ID='...'
+POSTGRES_CONNECTION='postgres://postgres@postgres-service:5432/local?sslmode=disable'
 ```
 
 Use a staging organization API key scoped to `ai_gateway` and the UUID of a
 staging Nhost project in that organization, not its subdomain or a local app ID.
-Use a build of the Nhost CLI that starts Run services **before project
-migrations** and preserves the image entrypoint. If `env.sh` points to a specific
-binary, rebuild that binary. Then run from the repository root:
+The database URL shown is only for the local Compose network, where Postgres
+allows connections without a password. Keep the existing Nhost project secrets;
+[`backend/.secrets.example`](backend/.secrets.example) lists the required names.
+
+From the repository root, run `nix develop` to use the pinned Nhost CLI, then:
 
 ```sh
 ./env.sh up    # Start the backend with the AI Run service.
 ./env.sh down  # Stop the backend without deleting volumes.
 # Disposable local stack only: ./env.sh down --volumes removes its data volumes.
 ```
+
+The default local subdomain is `local`. For a custom development host, set
+`NHOST_LOCAL_SUBDOMAIN` and use the same subdomain in `VITE_NHOST_SUBDOMAIN`;
+keep any explicit Auth redirect URLs consistent.
 
 `./env.sh up` runs only `nhost up`. The CLI waits for Postgres, Hasura, Auth,
 and Storage, then starts AI. Once AI is healthy, standard Nhost migrations add

@@ -30,7 +30,11 @@ function dump(target: Target, database: string, serviceSchemasOnly = false) {
     "--no-owner",
     "--no-privileges",
   ];
-  if (serviceSchemasOnly) args.push("--schema=auth", "--schema=ai");
+  if (serviceSchemasOnly) {
+    // AI registers a Hasura event trigger on an ai table at startup. Restore
+    // its generated function alongside the Auth/AI schema, without catalog data.
+    args.push("--schema=auth", "--schema=ai", "--schema=hdb_catalog");
+  }
   return command("docker", [...args, database]);
 }
 
@@ -47,7 +51,10 @@ function normalized(dump: string) {
     .trim();
 }
 
+const baselineFormat = 2;
+
 type Baseline = {
+  format: typeof baselineFormat;
   databaseId: string;
   postgresImage: string;
   authImage: string;
@@ -77,6 +84,7 @@ export async function captureBaseline(target: Target) {
         "Cannot capture an already-migrated service baseline",
       );
     const baseline: Baseline = {
+      format: baselineFormat,
       databaseId: target.databaseId,
       postgresImage: container(target, "postgres").Image,
       authImage: container(target, "auth").Image,
@@ -88,6 +96,7 @@ export async function captureBaseline(target: Target) {
     assert(
       baseline.schema.includes("CREATE TABLE auth.users") &&
         baseline.schema.includes("CREATE TABLE ai.agents") &&
+        baseline.schema.includes("CREATE SCHEMA hdb_catalog;") &&
         baseline.extensions.length === serviceExtensions.length,
       "Pinned Auth/AI baseline is incomplete",
     );
@@ -103,6 +112,10 @@ function readBaseline(target: Target): Baseline {
     "Missing pinned Auth/AI baseline; provision the disposable target first",
   );
   const baseline: Baseline = JSON.parse(readFileSync(baselineFile, "utf8"));
+  assert(
+    baseline.format === baselineFormat,
+    "Outdated scratch baseline format; destroy and reprovision the disposable target",
+  );
   assert(
     baseline.databaseId === target.databaseId &&
       baseline.postgresImage === container(target, "postgres").Image &&
