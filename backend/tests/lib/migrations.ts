@@ -19,7 +19,7 @@ export function migrations() {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-function dump(target: Target, database: string, authOnly = false) {
+function dump(target: Target, database: string, serviceSchemasOnly = false) {
   const args = [
     "exec",
     container(target, "postgres").Id,
@@ -30,7 +30,11 @@ function dump(target: Target, database: string, authOnly = false) {
     "--no-owner",
     "--no-privileges",
   ];
-  if (authOnly) args.push("--schema=auth");
+  if (serviceSchemasOnly) {
+    // AI registers a Hasura event trigger on an ai table at startup. Restore
+    // its generated function alongside the Auth/AI schema, without catalog data.
+    args.push("--schema=auth", "--schema=ai", "--schema=hdb_catalog");
+  }
   return command("docker", [...args, database]);
 }
 
@@ -47,15 +51,22 @@ function normalized(dump: string) {
     .trim();
 }
 
+const baselineFormat = 2;
+
 type Baseline = {
+  format: typeof baselineFormat;
   databaseId: string;
   postgresImage: string;
   authImage: string;
+  aiImage: string;
   schema: string;
   roles: { role: string }[];
   extensions: { extname: string; extversion: string }[];
 };
 const baselineFile = join(state, "auth-baseline.json");
+const serviceExtensions = ["citext", "pgcrypto", "vector", "http", "pg_jsonschema"];
+const extensionVersions =
+  "SELECT extname, extversion FROM pg_extension WHERE extname = ANY($1::text[]) ORDER BY extname";
 
 export async function captureBaseline(target: Target) {
   await guard();
@@ -70,23 +81,24 @@ export async function captureBaseline(target: Target) {
       assert(
         (await source.query("SELECT count(*)::int AS count FROM retro_test_guard.migrations"))
           .rows[0].count === 0,
-        "Cannot capture an already-migrated Auth baseline",
+        "Cannot capture an already-migrated service baseline",
       );
     const baseline: Baseline = {
+      format: baselineFormat,
       databaseId: target.databaseId,
       postgresImage: container(target, "postgres").Image,
       authImage: container(target, "auth").Image,
+      aiImage: container(target, "run-ai").Image,
       schema: dump(target, target.database, true),
       roles: (await source.query("SELECT role FROM auth.roles ORDER BY role")).rows,
-      extensions: (
-        await source.query(
-          "SELECT extname,extversion FROM pg_extension WHERE extname IN ('citext','pgcrypto') ORDER BY extname",
-        )
-      ).rows,
+      extensions: (await source.query(extensionVersions, [serviceExtensions])).rows,
     };
     assert(
-      baseline.schema.includes("CREATE TABLE auth.users") && baseline.extensions.length === 2,
-      "Pinned Auth baseline is incomplete",
+      baseline.schema.includes("CREATE TABLE auth.users") &&
+        baseline.schema.includes("CREATE TABLE ai.agents") &&
+        baseline.schema.includes("CREATE SCHEMA hdb_catalog;") &&
+        baseline.extensions.length === serviceExtensions.length,
+      "Pinned Auth/AI baseline is incomplete",
     );
     writeFileSync(baselineFile, JSON.stringify(baseline), { mode: 0o600, flag: "wx" });
   } finally {
@@ -97,13 +109,18 @@ export async function captureBaseline(target: Target) {
 function readBaseline(target: Target): Baseline {
   assert(
     existsSync(baselineFile),
-    "Missing pinned Auth baseline; provision the disposable target first",
+    "Missing pinned Auth/AI baseline; provision the disposable target first",
   );
   const baseline: Baseline = JSON.parse(readFileSync(baselineFile, "utf8"));
   assert(
+    baseline.format === baselineFormat,
+    "Outdated scratch baseline format; destroy and reprovision the disposable target",
+  );
+  assert(
     baseline.databaseId === target.databaseId &&
       baseline.postgresImage === container(target, "postgres").Image &&
-      baseline.authImage === container(target, "auth").Image,
+      baseline.authImage === container(target, "auth").Image &&
+      baseline.aiImage === container(target, "run-ai").Image,
     "Pinned baseline image/database mismatch; provision a fresh disposable stack after version changes",
   );
   return baseline;
@@ -135,15 +152,12 @@ export async function migrationRoundtrip(target: Target) {
   const baseline = readBaseline(target);
   try {
     await scratchDatabase(target, async (name) => {
-      psql(target, "CREATE EXTENSION citext; CREATE EXTENSION pgcrypto;", name);
+      for (const extension of serviceExtensions)
+        psql(target, `CREATE EXTENSION ${escapeIdentifier(extension)};`, name);
       psql(target, baseline.schema, name);
       const scratch = await connect(target, name);
       try {
-        const extensions = (
-          await scratch.query(
-            "SELECT extname,extversion FROM pg_extension WHERE extname IN ('citext','pgcrypto') ORDER BY extname",
-          )
-        ).rows;
+        const extensions = (await scratch.query(extensionVersions, [serviceExtensions])).rows;
         assert(
           JSON.stringify(extensions) === JSON.stringify(baseline.extensions),
           "Migration baseline extension versions differ",
@@ -187,7 +201,7 @@ export async function migrationRoundtrip(target: Target) {
         for (const migration of [...all].reverse()) await scratch.query(migration.down);
         assert(
           normalized(dump(target, name)) === before,
-          "Migration down did not restore pinned Auth/schema baseline",
+          "Migration down did not restore pinned service schema baseline",
         );
         assert(
           JSON.stringify(await roleRows()) === beforeRoles,
@@ -196,7 +210,7 @@ export async function migrationRoundtrip(target: Target) {
         for (const migration of all) await scratch.query(migration.up);
         assert(normalized(dump(target, name)) === after, "Migration reapply changed schema");
         console.log(
-          `Scratch Auth baseline/up/down/up passed (${all.length} application migrations)`,
+          `Scratch Auth/AI baseline/up/down/up passed (${all.length} application migrations)`,
         );
       } finally {
         await scratch.end();

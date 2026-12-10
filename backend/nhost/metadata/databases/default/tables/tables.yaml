@@ -1,3 +1,7 @@
+- "!include ai_agent_messages.yaml"
+- "!include ai_agent_sessions.yaml"
+- "!include ai_agents.yaml"
+- "!include ai_auto_embeddings_configuration.yaml"
 - "!include auth_oauth2_auth_requests.yaml"
 - "!include auth_oauth2_authorization_codes.yaml"
 - "!include auth_oauth2_clients.yaml"
@@ -24,4 +28,5 @@
 - "!include public_retro_topics.yaml"
 - "!include storage_buckets.yaml"
 - "!include storage_files.yaml"
+- "!include storage_files_to_delete.yaml"
 - "!include storage_virus.yaml"

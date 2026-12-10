@@ -26,19 +26,19 @@ object_relationships:
     using:
       foreign_key_constraint_on: session_id
 array_relationships:
-  - name: followUps
-    using:
-      foreign_key_constraint_on:
-        column: question_id
-        table:
-          name: retro_follow_ups
-          schema: public
   - name: answers
     using:
       foreign_key_constraint_on:
         column: question_id
         table:
           name: retro_answers
+          schema: public
+  - name: followUps
+    using:
+      foreign_key_constraint_on:
+        column: question_id
+        table:
+          name: retro_follow_ups
           schema: public
   - name: topics
     using:

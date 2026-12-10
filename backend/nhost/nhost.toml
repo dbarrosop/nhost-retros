@@ -1,7 +1,15 @@
 [global]
 
+[[global.environment]]
+name = 'AI_WEBHOOK_SECRET'
+value = '{{ secrets.NHOST_WEBHOOK_SECRET }}'
+
+[[global.environment]]
+name = 'AI_AUTO_EMBEDDINGS_WEBHOOK_URL'
+value = 'http://run-ai:8090/v1/webhooks/auto-embeddings-configuration'
+
 [hasura]
-version = 'v2.48.10-ce'
+version = 'v2.50.3-ce'
 adminSecret = '{{ secrets.HASURA_GRAPHQL_ADMIN_SECRET }}'
 webhookSecret = '{{ secrets.NHOST_WEBHOOK_SECRET }}'
 
@@ -30,10 +38,10 @@ httpPoolSize = 100
 
 [functions]
 [functions.node]
-version = 24
+version = 26
 
 [auth]
-version = '0.52.0'
+version = '0.54.0'
 
 [auth.elevatedPrivileges]
 mode = 'disabled'
@@ -194,7 +202,7 @@ limit = 100
 interval = '5m'
 
 [postgres]
-version = '18.6-20260930-1'
+version = '18.7-20261118-1'
 
 [postgres.resources]
 [postgres.resources.storage]
@@ -203,7 +211,7 @@ capacity = 1
 [provider]
 
 [storage]
-version = '0.15.1'
+version = '0.17.0'
 
 [observability]
 [observability.grafana]
@@ -215,4 +223,4 @@ enabled = false
 [observability.grafana.contacts]
 
 [experimental.constellation]
-version = "0.8.0-beta01"
+version = "0.8.2"

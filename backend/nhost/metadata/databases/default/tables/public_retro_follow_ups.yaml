@@ -7,14 +7,14 @@ configuration:
       custom_name: createdAt
     owner_id:
       custom_name: ownerId
-    ticket_url:
-      custom_name: ticketUrl
     question_id:
       custom_name: questionId
+    ticket_url:
+      custom_name: ticketUrl
   custom_column_names:
     created_at: createdAt
-    question_id: questionId
     owner_id: ownerId
+    question_id: questionId
     ticket_url: ticketUrl
   custom_name: retroFollowUps
   custom_root_fields:
@@ -28,9 +28,6 @@ configuration:
     update: updateRetroFollowUps
     update_by_pk: updateRetroFollowUp
 object_relationships:
-  - name: question
-    using:
-      foreign_key_constraint_on: question_id
   - name: owner
     using:
       manual_configuration:
@@ -40,6 +37,9 @@ object_relationships:
         remote_table:
           name: retro_follow_up_owners
           schema: public
+  - name: question
+    using:
+      foreign_key_constraint_on: question_id
 insert_permissions:
   - role: facilitator
     permission:

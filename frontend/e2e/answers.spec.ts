@@ -23,6 +23,63 @@ async function seed(context: BrowserContext, fixture: Actor) {
   );
 }
 
+test("the assistant opens as a responsive floating window and keeps its draft", async ({
+  page,
+  context,
+}) => {
+  const target = await guard();
+  const group = await newGroup(target);
+  const participant = await actor(group);
+  const db = await connect(target);
+  let sessionId: string | undefined;
+  try {
+    const created = await db.query<{ id: string }>(
+      "INSERT INTO retro_sessions(name) VALUES('Floating assistant') RETURNING id",
+    );
+    sessionId = created.rows[0].id;
+    await db.query(
+      "INSERT INTO retro_questions(session_id,text) VALUES($1,'What deserves more space?')",
+      [sessionId],
+    );
+    await db.query("INSERT INTO retro_session_participants(session_id,user_id) VALUES($1,$2)", [
+      sessionId,
+      participant.id,
+    ]);
+    await seed(context, participant);
+    await page.goto(`/sessions/${sessionId}`);
+    const launcher = page.getByRole("button", { name: "Open assistant chat" });
+    const chat = page.getByRole("dialog", { name: "Reflection assistant" });
+    await expect(launcher).toBeInViewport();
+    await expect(chat).toHaveCount(0);
+    await launcher.click();
+    await expect(chat).toBeInViewport({ ratio: 1 });
+    await expect(chat.getByRole("heading", { name: "Reflection assistant" })).toBeFocused();
+    const compact = await chat.boundingBox();
+    await chat.getByRole("button", { name: "Expand chat" }).click();
+    const expanded = await chat.boundingBox();
+    expect(expanded?.height).toBeGreaterThan(compact?.height ?? 0);
+    await expect(chat).toBeInViewport({ ratio: 1 });
+    const composer = chat.getByRole("textbox", { name: "Message the assistant" });
+    await composer.fill("Keep this draft");
+    await composer.press("Escape");
+    await expect(launcher).toBeFocused();
+    await expect(chat).toHaveCount(0);
+    await launcher.press("Enter");
+    await expect(composer).toHaveValue("Keep this draft");
+    await chat.getByRole("button", { name: "Restore chat size" }).click();
+    expect((await chat.boundingBox())?.height).toBe(compact?.height);
+    await chat.getByRole("button", { name: "Minimize chat" }).click();
+    await expect(page.getByLabel("New card for question 1")).toBeEditable();
+  } finally {
+    if (sessionId) {
+      await db.query("DELETE FROM retro_questions WHERE session_id=$1", [sessionId]);
+      await db.query("DELETE FROM retro_sessions WHERE id=$1", [sessionId]);
+    }
+    await db.end();
+    await cleanupActor(target, participant.id);
+  }
+});
+
 test("two people keep multiple private cards; closure rejects a stale draft without losing it", async ({
   page,
   context,

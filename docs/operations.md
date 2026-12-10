@@ -6,9 +6,10 @@ not deploy, link a cloud project, or need production SMTP/URLs. The developer
 
 ## Prerequisites and commands
 
-- Node 24.22.1, pnpm 12.3.4, Nhost CLI **1.51.2**, a local Unix-socket Docker daemon
-  and Docker Compose with `up --wait`. `nix develop` supplies the pinned tools;
-  start Docker separately. Remote Docker contexts/hosts are refused.
+- Node 24.22.1, pnpm 12.3.4, a local Unix-socket Docker daemon, and Docker
+  Compose with `up --wait`. Use `nix develop` for the pinned Nhost CLI, which
+  preserves the AI image entrypoint and starts Run services before project
+  migrations. Start Docker separately; remote Docker contexts/hosts are refused.
 - Playwright npm **1.61.1**, with its matching Chromium and headless shell.
   `nix develop` exports `PLAYWRIGHT_BROWSERS_PATH` from the pinned **nixpkgs**
   driver, not `nhost.playwright-driver` (that overlay currently has a different
@@ -69,17 +70,18 @@ nix build --no-link \
 First distinguish these two developer setups; both are separate from disposable
 acceptance and use the **real** `backend-*` stack on HTTPS 443/Postgres 5432:
 
-- **Fresh stack started with this checkout's `nhost up`:** Nhost already applies
+- **Stack started with this checkout's `./env.sh up`:** Nhost already applies
   the app SQL and metadata. Skip `pnpm local:apply` and go straight to `pnpm dev`
   and onboarding. Running the helper anyway is expected to refuse “CLI-applied
   local migration lacks a verified checksum”. This is harmless, not a broken
   fresh setup; do not adopt CLI history, reset data or reconcile it just to make
   the optional helper succeed.
-- **Already-running stack from before the app migrations:** use the additive
-  helper below, before another `nhost up` can independently apply those files.
-  It records verified checksums as it runs SQL and mirrors the CLI bookkeeping.
+- **Existing stack that does not yet run AI:** switch to `./env.sh up`. The
+  wrapper applies pending migrations without resetting volumes.
 
-For the existing **pre-migration** stack, from repository cwd:
+The legacy additive helper below is for running stacks where AI already owns
+its schema and the AI metadata and permissions are in place. It does not start
+AI or install its metadata. For that legacy workflow, from repository cwd:
 
 ```sh
 pnpm install --frozen-lockfile
@@ -172,8 +174,8 @@ Auth signup/browser metadata. Refresh/sign in again (or focus the SPA) after a
 grant; use **Facilitator workspace**. Revocation affects old JWTs immediately at
 the data layer. The additive helper does not create accounts or grants. First
 local Nhost startup also applies the checked-in demo seed; on an existing stack,
-add `--apply-seeds` to the usual startup command without changing its project,
-subdomain or port flags. The seed provisions `facilitator@acme.local` as a trusted
+use `NHOST_APPLY_SEEDS=true ./env.sh up` without changing the project, subdomain
+or ports. The seed provisions `facilitator@acme.local` as a trusted
 facilitator plus fictional participants and example retrospectives. It is for
 local development only; see [the seed instructions](../README.md#local-demo-seed).
 Never apply demo users/grants to production.
@@ -195,9 +197,10 @@ The ignored, mode-0700 `.local-test` contains:
 - `project/.secrets`: mode-0600 throwaway random secrets and a matching RSA JWT
   keypair. `backend/.secrets.example` lists names only. Never copy developer secrets.
 - `runtime/`: generated Compose/configuration files, which **contain secrets**.
-- `auth-baseline.json`: schema-only Auth dump, baseline role rows and extension
-  versions captured from the pinned stack before application SQL, bound to its
-  Auth/Postgres image IDs and database identity. No participant data/passwords.
+- `auth-baseline.json`: schema-only Auth and AI dump (including Hasura catalog
+  definitions needed by AI's event trigger), baseline role rows and extension
+  versions. Captured before application SQL and bound to the Auth, AI, and
+  Postgres image IDs and database identity. No participant data/passwords.
 
 Guards validate the marker, local Docker transport, Compose project/file labels,
 loopback ports/volume namespace, and database identity through both Docker psql
@@ -256,28 +259,32 @@ automatic down-on-error is used; retain ownership evidence for repair instead.
 
 If provisioning fails before registration, `provisioning.json` preserves the
 reserved project identity for startup cleanup, but no reset command trusts it. Inspect/reconcile that local failed attempt explicitly; do not
-fabricate a marker or substitute the developer target. When pinned Auth/Postgres
-images change, destroy the old healthy disposable target and provision fresh;
-baselines from a different image are deliberately rejected.
+fabricate a marker or substitute the developer target. When pinned Auth, AI, or
+Postgres images change, destroy the old healthy disposable target and provision
+fresh; baselines from a different image are deliberately rejected.
 
 ## Migrations and metadata
 
 Provisioning copies the existing checked-in configuration, retaining all Auth
 policy/provider/redirect settings. Bootstrap tracks only existing Auth/storage
-metadata, omits application migrations/seeds, captures the pinned Auth baseline,
-then applies application `up.sql` files once using a disposable-only ledger and
-loads **current repository metadata**. It requires zero Hasura inconsistencies,
-recreates Constellation with its refreshed metadata mount and checks both engines.
+metadata and omits application migrations/seeds. It runs AI with an internal-only
+port and an unreachable local gateway, then captures the pinned Auth/AI schema
+baseline. It applies application `up.sql` files once using a disposable-only
+ledger and loads **current repository metadata**. It requires zero Hasura
+inconsistencies, recreates Constellation with its refreshed metadata mount, and
+checks both engines.
 The CLI itself is not treated as proof of health/success. Applied migration
 checksums reject edited history; use a fresh disposable target or a new migration.
 Migration files must not contain top-level transaction control: the application
 runner owns the transaction that applies SQL and records its checksum together.
 
 `pnpm test:migrations` creates a randomly named `retro_scratch_<20 hex>` database
-using template0 in that verified test Postgres. It installs the pinned citext and
-pgcrypto extensions, restores the schema-only baseline/role rows, then performs
-up/down/up. Normalized full scratch-schema dumps and Auth roles must match the
-baseline after down and the first application after reapply. Cleanup runs even on
+using template0 in that verified test Postgres. It installs the pinned service
+extensions (`citext`, `pgcrypto`, `vector`, `http`, and `pg_jsonschema`), restores
+schema definitions and Auth role rows, then performs up/down/up. If the stored
+baseline format is outdated, destroy and reprovision the disposable target.
+Normalized full scratch-schema dumps and Auth roles must match the baseline
+after down and the first application after reapply. Cleanup runs even on
 failure and drops **only** the minted scratch database. Neither live API database
 receives `down.sql`. Database identifiers are allowlisted random names and quoted
 with pg's identifier escaper (Postgres does not accept parameters for identifiers).
@@ -431,7 +438,7 @@ used only for this loopback disposable stack; the developer HTTPS stack is uncha
 
 ## Pinned CLI troubleshooting
 
-- CLI 1.51.2 needs **all three explicit absolute paths**: `--root-folder` for
+- The disposable runner passes **all three explicit absolute paths**: `--root-folder` for
   secrets, `--nhost-folder` for configuration, and `--dot-nhost-folder` for state.
   `--root-folder backend` alone does not relocate configuration lookup. Wrappers
   always run from repository cwd and pass project/subdomain/branch as argv data.
@@ -681,16 +688,26 @@ reviews them; never guess backend URLs or commit credentials.
 
 ### Operator-supplied configuration
 
-- Approved HTTPS SPA, Auth and canonical Constellation GraphQL origins, valid TLS,
-  DNS and a static host. Build with `VITE_NHOST_SUBDOMAIN` and `VITE_NHOST_REGION`
+- Approved HTTPS SPA, Auth, canonical Constellation GraphQL and AI Run origins,
+  valid TLS, DNS and a static host. Export the AI service base URL (ending in
+  `/v1`) as `VITE_RETRO_AI_URL`. Set Hasura's `AI_AUTO_EMBEDDINGS_WEBHOOK_URL`
+  to the AI service's reachable `/v1/webhooks/auto-embeddings-configuration` URL
+  and set `AI_WEBHOOK_SECRET` to match AI's webhook secret. Apply the standard
+  project migrations and Hasura metadata to install both agents and their
+  role-scoped permissions. The app's GraphQL endpoint must serve both the Retro
+  and AI session schemas. Build with `VITE_NHOST_SUBDOMAIN` and `VITE_NHOST_REGION`
   for the Nhost project. Use optional `VITE_NHOST_AUTH_URL` and
-  `VITE_NHOST_GRAPHQL_URL` overrides only for custom endpoints; all four are public
+  `VITE_NHOST_GRAPHQL_URL` overrides only for custom endpoints. These are public
   build-time inputs, not runtime secrets.
   Confirm the deployed bundle targets the approved backend, not localhost. No
   admin secret, database URL, signing key or SMTP password belongs in any `VITE_*`
   variable, static file, source map, CI artifact or browser storage.
+- Define the AI Run secrets from `backend/run-ai.toml`: `POSTGRES_CONNECTION`
+  (the target project’s authenticated internal database URL), `HASURA_GRAPHQL_ADMIN_SECRET`,
+  `NHOST_WEBHOOK_SECRET`, `NHOST_STAGING_AIGW_KEY`, and `NHOST_STAGING_APP_ID`.
+  Use the project’s secret manager; do not reuse the local database URL in cloud.
 - Auth client URL, explicit allowed redirects and **exact** SPA CORS origins for
-  Auth and both GraphQL engines. The checked-in backend is a local development
+  Auth, both GraphQL engines and AI. The checked-in backend is a local development
   config (`corsDomain=['*']`, Hasura `devMode=true`, `enableConsole=true`); do not
   deploy it unchanged. Use a separately reviewed production configuration with
   dev mode/console disabled, metadata/config/pgdump APIs restricted to operators,
@@ -730,10 +747,15 @@ with immutable hashed assets and revalidated HTML. No API proxy is deployed.
    assets immutably, but revalidate the HTML so stale clients receive releases.
    Test direct deep-link reloads, not just navigation from `/`.
 2. Take/rehearse the backup, record current grants and obtain change approval.
-   Apply reviewed **up** migrations to the explicitly chosen production database
-   through the operator's established privileged migration tooling, then apply
-   metadata with zero inconsistencies. The guarded `test:*` commands intentionally
-   cannot target production. Recreate/reload Constellation's metadata snapshot as
+   Once Postgres, Hasura, Auth, and Storage are ready, deploy the pinned AI
+   service and wait until it has applied its own schema and is healthy. Then
+   apply the reviewed standard **up** migrations to the explicitly chosen
+   production database and apply metadata with zero inconsistencies. The local
+   CLI startup order does not change the cloud deploy pipeline; enforce this
+   prerequisite before any deployment that applies the agent migration. If the
+   pipeline deploys Run services only after project migrations, bootstrap AI
+   separately before enabling the migration. Guarded `test:*` commands cannot
+   target production. Recreate/reload Constellation's metadata snapshot as
    required by its pinned version; Hasura metadata success alone is insufficient.
    From this metadata change until clients load the new bundle, previous SPA clients
    mislabel all ended-session question cards as **Your reflection cards** with the

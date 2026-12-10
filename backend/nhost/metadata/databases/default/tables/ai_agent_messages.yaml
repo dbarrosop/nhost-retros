@@ -1,0 +1,102 @@
+table:
+  name: agent_messages
+  schema: ai
+configuration:
+  column_config:
+    id:
+      custom_name: id
+    seq:
+      custom_name: seq
+    created_at:
+      custom_name: createdAt
+    session_id:
+      custom_name: sessionID
+    role:
+      custom_name: role
+    content:
+      custom_name: content
+    tool_calls:
+      custom_name: toolCalls
+    tool_call_id:
+      custom_name: toolCallID
+    tool_name:
+      custom_name: toolName
+  custom_name: aiAgentMessages
+  custom_root_fields:
+    select: aiAgentMessages
+    select_by_pk: aiAgentMessage
+    select_aggregate: aiAgentMessageAggregate
+    select_stream: aiAgentMessageStream
+    insert: insertAiAgentMessages
+    insert_one: insertAiAgentMessage
+    update: updateAiAgentMessages
+    update_by_pk: updateAiAgentMessage
+    update_many: updateManyAiAgentMessages
+    delete: deleteAiAgentMessages
+    delete_by_pk: deleteAiAgentMessage
+object_relationships:
+  - name: agentSession
+    using:
+      foreign_key_constraint_on: session_id
+select_permissions:
+  - role: user
+    permission:
+      columns:
+        - id
+        - seq
+        - session_id
+        - role
+        - content
+        - tool_calls
+        - tool_call_id
+        - tool_name
+        - created_at
+      filter:
+        agentSession:
+          _and:
+            - user_id:
+                _eq: X-Hasura-User-Id
+            - agent_id:
+                _eq: 9545e0c3-2b54-4fdc-b917-b1152db1783f
+            - _exists:
+                _table:
+                  schema: public
+                  name: retro_eligible_users
+                _where:
+                  id:
+                    _eq: X-Hasura-User-Id
+            - _exists:
+                _table:
+                  schema: public
+                  name: retro_session_participants
+                _where:
+                  user_id:
+                    _eq: X-Hasura-User-Id
+  - role: facilitator
+    permission:
+      columns:
+        - id
+        - seq
+        - session_id
+        - role
+        - content
+        - tool_calls
+        - tool_call_id
+        - tool_name
+        - created_at
+      filter:
+        agentSession:
+          _and:
+            - user_id:
+                _eq: X-Hasura-User-Id
+            - agent_id:
+                _eq: a03e696b-672e-47ff-9931-ca5dac0ba588
+            - _exists:
+                _table:
+                  schema: public
+                  name: retro_eligible_users
+                _where:
+                  id:
+                    _eq: X-Hasura-User-Id
+                  is_facilitator:
+                    _eq: true
