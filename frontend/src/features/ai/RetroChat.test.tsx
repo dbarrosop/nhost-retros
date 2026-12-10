@@ -9,18 +9,24 @@ import agents from "./agents.json";
 import { minimalBoardContext } from "./api";
 import { RetroChat } from "./RetroChat";
 
-vi.hoisted(() => {
+const auth = vi.hoisted(() => {
   vi.stubEnv("VITE_NHOST_SUBDOMAIN", "local");
   vi.stubEnv("VITE_NHOST_REGION", "local");
   vi.stubEnv("VITE_NHOST_GRAPHQL_URL", "");
   vi.stubEnv("VITE_RETRO_AI_URL", "");
+  return { token: "unit-token" };
 });
 vi.mock("../../lib/auth", () => {
   const data = new AbortController();
   const snapshot = {
     generation: 1,
     canQuery: true,
-    session: { accessToken: "unit-token", user: { id: "alice", roles: ["user", "facilitator"] } },
+    session: {
+      get accessToken() {
+        return auth.token;
+      },
+      user: { id: "alice", roles: ["user", "facilitator"] },
+    },
   };
   const store = { getSnapshot: () => snapshot, getDataSignal: () => data.signal };
   return { useAuth: () => ({ ...snapshot, store }) };
@@ -66,6 +72,7 @@ function setup(
     board?: boolean;
     waitForReply?: Promise<void>;
     native?: "read" | "review" | "restore";
+    calls?: typeof nativeCalls;
   } = {},
 ) {
   const requests: {
@@ -75,21 +82,26 @@ function setup(
     message?: string;
     decisions?: { tool_call_id: string; approved: boolean }[];
     role: string | null;
+    authorization: string | null;
   }[] = [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, options: RequestInit) => {
       const body = JSON.parse(String(options.body));
       const headers = new Headers(options.headers);
-      expect(headers.get("authorization")).toBe("Bearer unit-token");
-      requests.push({ ...body, url, role: headers.get("x-hasura-role") });
+      requests.push({
+        ...body,
+        url,
+        role: headers.get("x-hasura-role"),
+        authorization: headers.get("authorization"),
+      });
       if (url === `http://localhost:8090/v1/agents/sessions/${chatId}/messages`) {
         expect(options.redirect).toBe("error");
         expect(options.credentials).toBe("omit");
         await settings.waitForReply;
         if (settings.native === "review") {
           return reply(
-            `event: tool_approval_required\ndata: ${JSON.stringify({ tool_calls: nativeCalls })}\n\n`,
+            `event: tool_approval_required\ndata: ${JSON.stringify({ tool_calls: settings.calls ?? nativeCalls })}\n\n`,
           );
         }
         const read =
@@ -157,7 +169,7 @@ function setup(
                         id: "pending-batch",
                         role: "assistant",
                         content: "",
-                        toolCalls: nativeCalls,
+                        toolCalls: settings.calls ?? nativeCalls,
                       },
                     ]
                   : []),
@@ -199,8 +211,14 @@ async function send() {
   return user;
 }
 
-beforeEach(() => sessionStorage.clear());
-afterEach(() => vi.unstubAllGlobals());
+beforeEach(() => {
+  sessionStorage.clear();
+  auth.token = "unit-token";
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 describe("retro AI chat", () => {
   it("opens from the bubble, resizes, and keeps unsent text when minimized", async () => {
@@ -274,6 +292,12 @@ describe("retro AI chat", () => {
       url: graphqlUrl,
       variables: { object: { agentID: agents.user } },
     });
+    await user.clear(card);
+    await user.click(screen.getByRole("button", { name: "Open assistant chat" }));
+    await user.click(screen.getByRole("button", { name: "Use as card draft" }));
+    const copiedAgain = screen.getByLabelText("New card for question 1");
+    expect(copiedAgain).toHaveValue("Pairing helped me unblock reviews.");
+    expect(copiedAgain).toHaveFocus();
     expect(requests.some(({ query }) => query?.includes("mutation AddAnswer"))).toBe(false);
   });
 
@@ -358,6 +382,59 @@ describe("retro AI chat", () => {
       ],
     });
   });
+
+  it("uses fresh credentials and a separate deadline after a live review", async () => {
+    const deadlines: AbortController[] = [];
+    const timeout = AbortSignal.timeout.bind(AbortSignal);
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      if (ms !== 300_000) return timeout(ms);
+      const deadline = new AbortController();
+      deadlines.push(deadline);
+      return deadline.signal;
+    });
+    const requests = setup("facilitator", { native: "review" });
+    const user = await send();
+    const approval = await screen.findByRole("checkbox", { name: "Approve mutation 1" });
+    expect(deadlines).toHaveLength(1);
+    deadlines[0]?.abort();
+    auth.token = "refreshed-token";
+    await user.click(approval);
+    await user.click(screen.getByRole("button", { name: "Run selected mutations" }));
+    await screen.findByText("Reviewed changes.");
+    expect(deadlines).toHaveLength(2);
+    expect(requests.find(({ message }) => message)?.authorization).toBe("Bearer unit-token");
+    expect(requests.find(({ decisions }) => decisions)?.authorization).toBe(
+      "Bearer refreshed-token",
+    );
+  });
+
+  it.each(["review", "restore"] as const)(
+    "denies unsupported mutation inputs in %s",
+    async (native) => {
+      const calls = [
+        {
+          ...nativeCalls[1],
+          id: "invalid",
+          name: "graphql_mutation",
+          requires_approval: true,
+          arguments: JSON.stringify({ query: mutationText, unexpected: true }),
+        },
+      ];
+      if (native === "restore")
+        sessionStorage.setItem("retro-ai:alice:facilitator:retro:question", chatId);
+      const requests = setup("facilitator", { native, calls });
+      if (native === "review") await send();
+      else
+        await userEvent
+          .setup()
+          .click(await screen.findByRole("button", { name: "Open assistant chat" }));
+      await screen.findByText("Reviewed changes.");
+      expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+      expect(requests.find(({ decisions }) => decisions)?.decisions).toEqual([
+        { tool_call_id: "invalid", approved: false },
+      ]);
+    },
+  );
 
   it("restores an unanswered native approval and can deny the writes without sending a new message", async () => {
     sessionStorage.setItem("retro-ai:alice:facilitator:retro:question", chatId);

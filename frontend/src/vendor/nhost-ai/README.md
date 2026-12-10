@@ -7,4 +7,6 @@ The adjacent adapters reuse the published SDK's fetch and GraphQL modules.
 Local patches expose the `done` event so an interrupted stream does not
 become a copyable card draft, and expose `resumeToolDecisions` so restored
 sessions can continue an unresolved native approval using the same SSE parser.
+Live and persisted approvals also retain raw arguments for the app’s strict
+mutation-preview validation.
 Remove this snapshot once a published SDK exposes the same AI API.

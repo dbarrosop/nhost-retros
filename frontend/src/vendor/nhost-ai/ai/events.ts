@@ -75,6 +75,7 @@ export interface ApprovalRequiredEvent {
     id: string;
     name: string;
     input: unknown;
+    rawArguments?: string;
     requiresApproval: boolean;
   }>;
 
@@ -187,6 +188,7 @@ export function parseApprovalToolCalls(
       id: asString(call['id']) ?? '',
       name: asString(call['name']) ?? 'unknown',
       input: extractToolInput(call['arguments']),
+      rawArguments: asString(call['arguments']),
       requiresApproval: call['requires_approval'] === true,
     }));
 }

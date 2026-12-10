@@ -36,7 +36,7 @@ export function Answers({
   const drafts = useDrafts();
   const draftKey = `new-answer:${questionId}`;
   const [dirty, setDirty] = useState(() => Boolean(drafts?.get(draftKey)));
-  const [suggestion, setSuggestion] = useState("");
+  const [suggestion, setSuggestion] = useState({ text: "", version: 0 });
   const heading = useRef<HTMLHeadingElement>(null);
   const locked = ended || readOnly || query.isError || query.isPending;
   return (
@@ -83,7 +83,7 @@ export function Answers({
           onDraft={(text) => {
             if (dirty || locked) return;
             drafts?.set(draftKey, text);
-            setSuggestion(text);
+            setSuggestion(({ version }) => ({ text, version: version + 1 }));
             setDirty(true);
           }}
         />
@@ -91,9 +91,9 @@ export function Answers({
       {(!ended || dirty) && (
         <div className="answer-composer">
           <TextForm
-            key={suggestion}
-            initial={suggestion}
-            focusOnMount={!!suggestion}
+            key={suggestion.version}
+            initial={suggestion.text}
+            focusOnMount={!!suggestion.text}
             draftKey={draftKey}
             label={`New card for question ${number}`}
             multiline
@@ -107,7 +107,7 @@ export function Answers({
                 variables: { questionId, text },
                 field: "insertRetroAnswers",
               });
-              setSuggestion("");
+              setSuggestion(({ version }) => ({ text: "", version }));
               setDirty(false);
             }}
           />

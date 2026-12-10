@@ -5,7 +5,7 @@ import { useAuth } from "../../lib/auth";
 import { isUuid } from "../../lib/ids";
 import { type AppRole, useRetroApi } from "../../lib/retro-api";
 import { plainText } from "../../lib/text";
-import type { AgentResponseStream, AgentSession } from "../../vendor/nhost-ai/ai/session";
+import type { AgentSession } from "../../vendor/nhost-ai/ai/session";
 import { ConfirmAction } from "../sessions/controls";
 import agents from "./agents.json";
 import {
@@ -129,7 +129,7 @@ export function RetroChat({
     };
   }, []);
 
-  function options(operation: AbortController, timeout: number) {
+  function accessToken() {
     const snapshot = store.getSnapshot();
     if (
       disabled ||
@@ -142,8 +142,12 @@ export function RetroChat({
       (role === "facilitator" && !snapshot.session.user?.roles.includes(role))
     )
       throw new Error("Chat unavailable");
+    return snapshot.session.accessToken;
+  }
+
+  function options(operation: AbortController, timeout: number) {
     return chatOptions(
-      snapshot.session.accessToken,
+      accessToken(),
       role,
       AbortSignal.any([operation.signal, store.getDataSignal(), AbortSignal.timeout(timeout)]),
     );
@@ -229,48 +233,80 @@ export function RetroChat({
   }
 
   async function consumeReply(
-    stream: AgentResponseStream,
+    conversation: AgentSession,
     operation: AbortController,
-    signal: AbortSignal,
-    afterApproval = false,
+    first: { message: string } | { calls: readonly ToolCall[] },
   ) {
     const assistantId = crypto.randomUUID();
     let answer = "";
     let stopped = false;
     let done = false;
-    let reviewed = afterApproval;
-    for await (const event of stream) {
-      signal.throwIfAborted();
-      if (event.type === "error") throw new Error("Chat failed");
-      if (event.type === "approval_required") {
+    let reviewed = false;
+    let next = first;
+    while (!done) {
+      const start = async () => {
+        if ("message" in next) {
+          const request = options(operation, replyTimeout);
+          return {
+            stream: conversation.sendMessage(next.message, request),
+            signal: request.signal,
+          };
+        }
         reviewed = true;
-        const decisions = await reviewTools(event.toolCalls, signal);
-        options(operation, replyTimeout); // Recheck the account and role before executing.
-        await event.respond(decisions);
-      }
-      if (event.type === "tool_result" && event.toolName === "graphql_mutation")
-        void api.invalidate();
-      if (event.type === "done") done = true;
-      if (event.type === "stop_reason") {
-        stopped = true;
-        setNotice(
-          event.reason === "max_tokens"
-            ? "The reply was cut short."
-            : "The assistant declined to answer.",
+        accessToken();
+        const decisions = await reviewTools(
+          next.calls,
+          AbortSignal.any([operation.signal, store.getDataSignal()]),
         );
+        // Recheck the account and role and give the continuation a new network
+        // deadline. The time spent reviewing doesn't consume either request's budget.
+        const request = options(operation, replyTimeout);
+        return {
+          stream: conversation.resumeToolDecisions(decisions, request),
+          signal: request.signal,
+        };
+      };
+      const { stream, signal } = await start();
+      let pendingCalls: readonly ToolCall[] | undefined;
+      for await (const event of stream) {
+        signal.throwIfAborted();
+        if (event.type === "error") throw new Error("Chat failed");
+        if (event.type === "approval_required") {
+          pendingCalls = event.toolCalls;
+          // Close the paused stream; the service persists the batch before emitting it.
+          break;
+        }
+        if (event.type === "tool_result" && event.toolName === "graphql_mutation")
+          void api.invalidate();
+        if (event.type === "done") done = true;
+        if (event.type === "stop_reason") {
+          stopped = true;
+          setNotice(
+            event.reason === "max_tokens"
+              ? "The reply was cut short."
+              : "The assistant declined to answer.",
+          );
+        }
+        if (event.type === "content_delta") {
+          const firstDelta = !answer;
+          answer += event.content;
+          if (!answer) continue;
+          const line: Line = { id: assistantId, role: "assistant", text: answer };
+          setLines((prior) =>
+            firstDelta
+              ? [...prior, line]
+              : prior.map((item) => (item.id === assistantId ? line : item)),
+          );
+        }
       }
-      if (event.type === "content_delta") {
-        const first = !answer;
-        answer += event.content;
-        if (!answer) continue;
-        const line: Line = { id: assistantId, role: "assistant", text: answer };
-        setLines((prior) =>
-          first ? [...prior, line] : prior.map((item) => (item.id === assistantId ? line : item)),
-        );
+      if (pendingCalls) {
+        done = false;
+        next = { calls: pendingCalls };
+      } else {
+        signal.throwIfAborted();
+        if (!done || (!answer && !stopped && !reviewed)) throw new Error("Incomplete reply");
       }
     }
-    signal.throwIfAborted();
-    if (!done || (!answer && !stopped && !reviewed)) throw new Error("Incomplete reply");
     if (!stopped) {
       setNotice("The assistant replied.");
       if (answer.trim() && !reviewed) {
@@ -284,15 +320,7 @@ export function RetroChat({
   async function resumePending(conversation: AgentSession, operation: AbortController) {
     const calls = pendingToolCalls(conversation.history);
     if (!calls.length) return false;
-    const decisionRequest = options(operation, replyTimeout);
-    const decisions = await reviewTools(calls, decisionRequest.signal);
-    const request = options(operation, replyTimeout);
-    await consumeReply(
-      conversation.resumeToolDecisions(decisions, request),
-      operation,
-      request.signal,
-      true,
-    );
+    await consumeReply(conversation, operation, { calls });
     return true;
   }
 
@@ -354,15 +382,9 @@ export function RetroChat({
       sessionStorage.setItem(storageKey, conversation.id);
       setLines((prior) => [...prior, { id: crypto.randomUUID(), role: "user", text: message }]);
       setInput("");
-      const request = options(operation, replyTimeout);
-      await consumeReply(
-        conversation.sendMessage(
-          JSON.stringify({ retroChat: 1, message, sessionId, questionId, context }),
-          request,
-        ),
-        operation,
-        request.signal,
-      );
+      await consumeReply(conversation, operation, {
+        message: JSON.stringify({ retroChat: 1, message, sessionId, questionId, context }),
+      });
     }, "The assistant couldn’t finish. Check your connection and reopen the chat to review any pending changes.");
   }
 

@@ -2,7 +2,10 @@ import { useState } from "react";
 import type { ApprovalRequiredEvent } from "../../vendor/nhost-ai/ai/events";
 import type { AgentHistoryMessage } from "../../vendor/nhost-ai/ai/history";
 
-export type ToolCall = Pick<ApprovalRequiredEvent["toolCalls"][number], "id" | "name" | "input">;
+export type ToolCall = Pick<
+  ApprovalRequiredEvent["toolCalls"][number],
+  "id" | "name" | "input" | "rawArguments"
+>;
 
 type Mutation = { id: string; query: string; variables: string };
 
@@ -16,29 +19,67 @@ export function pendingToolCalls(history: readonly AgentHistoryMessage[]): ToolC
     const item = history[index];
     if (item?.type !== "tool_call" || item.id !== last.id) break;
     if (!item.toolCallID) throw new Error("Missing pending tool call ID");
-    calls.push({ id: item.toolCallID, name: item.name, input: item.input });
+    calls.push({
+      id: item.toolCallID,
+      name: item.name,
+      input: item.input,
+      rawArguments: item.rawArguments,
+    });
   }
   return calls.reverse();
 }
 
+function jsonObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+// The SDK has already parsed this JSON, so only strings and structural tokens
+// are needed here. A parsed object alone cannot reveal duplicate member names.
+function uniqueKeys(raw: string): boolean {
+  const keys: (Set<string> | null)[] = [];
+  for (const [token, quoted, colon] of raw.matchAll(/("(?:[^"\\]|\\.)*")(\s*:)?|[{}[\]]/gs)) {
+    if (token === "{") keys.push(new Set());
+    else if (token === "[") keys.push(null);
+    else if (token === "}" || token === "]") keys.pop();
+    else if (quoted && colon) {
+      const object = keys.at(-1);
+      const key: string = JSON.parse(quoted);
+      if (!object || object.has(key)) return false;
+      object.add(key);
+    }
+  }
+  return true;
+}
+
 export function mutationPreviews(calls: readonly ToolCall[]): Mutation[] {
-  return calls.flatMap(({ id, name, input }) => {
+  return calls.flatMap(({ id, name, input, rawArguments }) => {
     if (
       name !== "graphql_mutation" ||
-      !input ||
-      typeof input !== "object" ||
-      !("query" in input) ||
+      !jsonObject(input) ||
+      !rawArguments ||
+      Object.keys(input).some((key) => key !== "query" && key !== "variables") ||
       typeof input.query !== "string" ||
-      !input.query.trim()
+      !input.query.trim() ||
+      (Object.hasOwn(input, "variables") &&
+        input.variables !== null &&
+        !jsonObject(input.variables))
     )
       return [];
-    return [
-      {
-        id,
-        query: input.query,
-        variables: JSON.stringify("variables" in input ? (input.variables ?? {}) : {}, null, 2),
-      },
-    ];
+    try {
+      if (!uniqueKeys(rawArguments)) return [];
+      const variables = JSON.stringify(
+        input.variables ?? {},
+        (_key, value: unknown) => {
+          if (typeof value === "number" && !Number.isFinite(value))
+            throw new Error("Invalid number");
+          return value;
+        },
+        2,
+      );
+      return [{ id, query: input.query, variables }];
+    } catch {
+      return [];
+    }
   });
 }
 

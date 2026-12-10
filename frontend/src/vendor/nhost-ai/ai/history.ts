@@ -25,6 +25,7 @@ export interface ToolCallHistoryMessage {
   toolCallID?: string;
   name: string;
   input: unknown;
+  rawArguments?: string;
   createdAt: string;
 }
 
@@ -90,6 +91,7 @@ export function messagesToHistory(
             toolCallID: asString(typedCall['id']),
             name: asString(typedCall['name']) ?? 'unknown',
             input: extractToolInput(typedCall['arguments']),
+            rawArguments: asString(typedCall['arguments']),
             createdAt,
           });
         }
