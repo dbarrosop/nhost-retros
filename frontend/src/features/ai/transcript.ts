@@ -1,4 +1,4 @@
-import type { AgentHistoryMessage } from "../../vendor/nhost-ai/ai/history";
+import type { AgentHistoryMessage } from "@nhost/nhost-js/ai";
 import { shownMessage } from "./api";
 import { mutationPreviews, type ToolCall } from "./ToolApproval";
 

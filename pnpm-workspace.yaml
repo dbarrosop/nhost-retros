@@ -3,3 +3,5 @@ packages:
   - backend/tests
 
 # backend/functions is an unused, independent scaffold, not an app workspace.
+minimumReleaseAgeExclude:
+  - '@nhost/nhost-js@4.10.1-ai-sdk.gc0f966aeb0.20261210143342'

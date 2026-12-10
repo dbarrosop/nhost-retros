@@ -1,6 +1,5 @@
+import type { AgentHistoryMessage, ApprovalRequiredEvent } from "@nhost/nhost-js/ai";
 import { useState } from "react";
-import type { ApprovalRequiredEvent } from "../../vendor/nhost-ai/ai/events";
-import type { AgentHistoryMessage } from "../../vendor/nhost-ai/ai/history";
 
 export type ToolCall = Pick<
   ApprovalRequiredEvent["toolCalls"][number],
@@ -33,8 +32,7 @@ function jsonObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-// The SDK has already parsed this JSON, so only strings and structural tokens
-// are needed here. A parsed object alone cannot reveal duplicate member names.
+// A parsed object alone cannot reveal duplicate member names.
 function uniqueKeys(raw: string): boolean {
   const keys: (Set<string> | null)[] = [];
   for (const [token, quoted, colon] of raw.matchAll(/("(?:[^"\\]|\\.)*")(\s*:)?|[{}[\]]/gs)) {
@@ -52,21 +50,22 @@ function uniqueKeys(raw: string): boolean {
 }
 
 export function mutationPreviews(calls: readonly ToolCall[]): Mutation[] {
-  return calls.flatMap(({ id, name, input, rawArguments }) => {
-    if (
-      name !== "graphql_mutation" ||
-      !jsonObject(input) ||
-      !rawArguments ||
-      Object.keys(input).some((key) => key !== "query" && key !== "variables") ||
-      typeof input.query !== "string" ||
-      !input.query.trim() ||
-      (Object.hasOwn(input, "variables") &&
-        input.variables !== null &&
-        !jsonObject(input.variables))
-    )
-      return [];
+  return calls.flatMap(({ id, name, rawArguments }) => {
+    if (name !== "graphql_mutation" || !rawArguments) return [];
     try {
-      if (!uniqueKeys(rawArguments)) return [];
+      const input: unknown = JSON.parse(rawArguments);
+      if (
+        !jsonObject(input) ||
+        Object.keys(input).some((key) => key !== "query" && key !== "variables") ||
+        typeof input.query !== "string" ||
+        !input.query.trim() ||
+        (Object.hasOwn(input, "variables") &&
+          input.variables !== null &&
+          !jsonObject(input.variables)) ||
+        !uniqueKeys(rawArguments)
+      ) {
+        return [];
+      }
       const variables = JSON.stringify(
         input.variables ?? {},
         (_key, value: unknown) => {

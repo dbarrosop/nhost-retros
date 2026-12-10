@@ -1,3 +1,4 @@
+import type { AgentSession } from "@nhost/nhost-js/ai";
 import { onlineManager } from "@tanstack/react-query";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ActionIcon, IconButton } from "../../components/IconButton";
@@ -5,7 +6,6 @@ import { useAuth } from "../../lib/auth";
 import { isUuid } from "../../lib/ids";
 import { type AppRole, useRetroApi } from "../../lib/retro-api";
 import { plainText } from "../../lib/text";
-import type { AgentSession } from "../../vendor/nhost-ai/ai/session";
 import { ConfirmAction } from "../sessions/controls";
 import agents from "./agents.json";
 import {
@@ -313,8 +313,9 @@ export function RetroChat({
         if (event.type === "error") throw new Error("Chat failed");
         if (event.type === "approval_required") {
           pendingCalls = event.toolCalls;
-          // Close the paused stream; the service persists the batch before emitting it.
-          break;
+          // Let this response end so the service releases its session lock.
+          // Start a separate request after review to use a fresh token and deadline.
+          continue;
         }
         if (event.type === "tool_call") {
           const id = `tool:${crypto.randomUUID()}`;
@@ -363,12 +364,12 @@ export function RetroChat({
           );
         }
       }
+      signal.throwIfAborted();
       if (pendingCalls) {
         done = false;
         next = { calls: pendingCalls };
-      } else {
-        signal.throwIfAborted();
-        if (!done || (!answer && !stopped && !reviewed)) throw new Error("Incomplete reply");
+      } else if (!done || (!answer && !stopped && !reviewed)) {
+        throw new Error("Incomplete reply");
       }
     }
     setLines(settleTools);

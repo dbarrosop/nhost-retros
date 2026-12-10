@@ -1,7 +1,7 @@
+import { createAPIClient } from "@nhost/nhost-js/ai";
 import { createAPIClient as createGraphQLClient } from "@nhost/nhost-js/graphql";
 import { graphqlUrl, nhostRegion, nhostSubdomain, publicEndpoint } from "../../lib/nhost";
 import type { AppRole } from "../../lib/retro-api";
-import { createAPIClient } from "../../vendor/nhost-ai/ai/client";
 
 const local = nhostRegion === "local";
 const aiUrl =
@@ -17,7 +17,8 @@ export function createRetroAi() {
   ]);
 
   return {
-    ...ai,
+    newAgentSession: ai.newAgentSession,
+    resumeSession: ai.resumeSession,
     async deleteSession(id: string, options: RequestInit) {
       const result = await graphql.request<{ deleteAiAgentSession: { id: string } | null }>(
         {

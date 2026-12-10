@@ -1,15 +1,24 @@
 import { describe, expect, it } from "vitest";
 import agents from "../../frontend/src/features/ai/agents.json" with { type: "json" };
-import {
-  type InsertAgentSessionResponse,
-  insertAgentSessionMutation,
-} from "../../frontend/src/vendor/nhost-ai/ai/mutations.ts";
-import { getAgentSessionQuery } from "../../frontend/src/vendor/nhost-ai/ai/queries.ts";
 import { setFacilitator } from "../scripts/facilitator.ts";
 import { type Actor, actor, cleanupActor, newGroup } from "./lib/auth.ts";
 import { data, gql } from "./lib/retro.ts";
 import { connect, guard } from "./lib/target.ts";
 
+// Exercise the SDK's GraphQL contract directly with both engines and real JWTs.
+const insertChat = `mutation InsertChat($object: aiAgentSessions_insert_input!) {
+  insertAiAgentSession(object: $object) { id }
+}`;
+const getChat = `query GetChat($sessionID: uuid!) {
+  aiAgentSession(id: $sessionID) {
+    id
+    agentID
+    userID
+    agentMessages(order_by: { createdAt: asc, seq: asc }) {
+      id role content toolCalls toolCallID toolName createdAt
+    }
+  }
+}`;
 const deleteChat = `mutation DeleteRetroChat($id: uuid!) {
   deleteAiAgentSession(id: $id) { id }
 }`;
@@ -60,9 +69,9 @@ describe("AI chat on the app's GraphQL endpoint", () => {
           role: keyof typeof agents,
         ) => gql(target, url, who, role, query, variables);
         const insert = (who: Actor, role: keyof typeof agents, agentID = agents[role]) =>
-          run(insertAgentSessionMutation, { object: { agentID } }, who, role);
+          run(insertChat, { object: { agentID } }, who, role);
         const resume = (id: string, who: Actor, role: keyof typeof agents) =>
-          run(getAgentSessionQuery, { sessionID: id }, who, role);
+          run(getChat, { sessionID: id }, who, role);
         const remove = (id: string, who: Actor, role: keyof typeof agents) =>
           run(deleteChat, { id }, who, role);
         const deniedInsert = async (result: ReturnType<typeof insert>) => {
@@ -82,10 +91,9 @@ describe("AI chat on the app's GraphQL endpoint", () => {
           [owner, "user"],
           [manager, "facilitator"],
         ] as const) {
-          const chat = data(
-            await insert(who, role),
-            "insertAiAgentSession",
-          ) as InsertAgentSessionResponse["insertAiAgentSession"];
+          const chat = data(await insert(who, role), "insertAiAgentSession") as {
+            id: string;
+          } | null;
           if (!chat?.id) throw new Error("GraphQL did not return the new chat ID");
           const id = chat.id;
           // Populate history without making any billable AI requests.
