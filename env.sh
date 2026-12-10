@@ -14,10 +14,10 @@ cd -- "$repo_dir/backend"
 
 case "$1" in
   up)
-    exec /tmp/nhost up --run-service "$PWD/run-ai.toml" --local-subdomain 100-71-95-47 \
+    exec nhost up --run-service "$PWD/run-ai.toml" --local-subdomain 100-71-95-47 \
       --run-service-healthcheck '{"ai":["ai","healthcheck"]}'
     ;;
   down)
-    exec /tmp/nhost "$@"
+    exec nhost "$@"
     ;;
 esac
