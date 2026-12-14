@@ -2485,15 +2485,15 @@ fieldset.view-switch {
   box-shadow: 0 0 0 4px hsl(var(--primary) / 0.25);
   pointer-events: none;
 }
+/* Where the dot lands, the count flashes blue and fades back to grey. */
 .fly-pulse {
-  animation: fly-pulse 500ms ease-out;
+  animation: fly-pulse 700ms ease-out;
 }
 @keyframes fly-pulse {
-  0% {
-    box-shadow: 0 0 0 0 hsl(var(--primary) / 0.5);
-  }
-  100% {
-    box-shadow: 0 0 0 10px hsl(var(--primary) / 0);
+  0%,
+  35% {
+    background: hsl(var(--primary));
+    color: hsl(var(--primary-foreground));
   }
 }
 /* Sending a group to improvements is the main action: always visible. */

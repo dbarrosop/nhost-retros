@@ -1,13 +1,16 @@
 /** A small dot flies from one element to another (e.g. a group to the
  * Improvements tab), then the target pulses. Just the pulse when the person
  * prefers reduced motion. */
-export function flyTo(from: Element, to: Element | null) {
+export function flyTo(from: Element, to: Element | null, flash: Element | null = to) {
   if (!to) return;
   const pulse = () => {
-    to.classList.remove("fly-pulse");
-    void (to as HTMLElement).offsetWidth;
-    to.classList.add("fly-pulse");
-    to.addEventListener("animationend", () => to.classList.remove("fly-pulse"), { once: true });
+    if (!flash) return;
+    flash.classList.remove("fly-pulse");
+    void (flash as HTMLElement).offsetWidth;
+    flash.classList.add("fly-pulse");
+    flash.addEventListener("animationend", () => flash.classList.remove("fly-pulse"), {
+      once: true,
+    });
   };
   if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches || !Element.prototype.animate)
     return pulse();
@@ -37,4 +40,15 @@ export function flyTo(from: Element, to: Element | null) {
     dot.remove();
     pulse();
   };
+}
+
+/** The dot lands on the word Improvements and its count turns blue for a moment
+ * (Rui, 2026-12-14). */
+export function flyToImprovements(from: Element) {
+  const tab = document.getElementById("tab-improvements");
+  flyTo(
+    from,
+    tab?.querySelector(".wall-tab-text") ?? tab,
+    tab?.querySelector(".count-badge") ?? null,
+  );
 }

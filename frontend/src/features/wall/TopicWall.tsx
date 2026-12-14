@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ActionIcon, IconButton } from "../../components/IconButton";
-import { flyTo } from "../../lib/fly";
+import { flyToImprovements } from "../../lib/fly";
 import { useRetroApi } from "../../lib/retro-api";
 import type { SharedAnswer } from "../answers/api";
 import { addImprovement } from "../improvements/api";
@@ -327,7 +327,7 @@ function SendToImprovements({ sessionId, name }: { sessionId: string; name: stri
       disabled={already || add.isPending}
       onClick={(event) => {
         setSent(true);
-        flyTo(event.currentTarget, document.getElementById("tab-improvements"));
+        flyToImprovements(event.currentTarget);
         void add
           .mutateAsync({
             query: addImprovement,

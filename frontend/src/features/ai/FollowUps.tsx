@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { flyTo } from "../../lib/fly";
+import { flyToImprovements } from "../../lib/fly";
 import { addImprovement } from "../improvements/api";
 import { useImprovements } from "../improvements/Improvements";
 import { useChange } from "../sessions/controls";
@@ -21,12 +21,11 @@ export function FollowUps({ sessionId, ideas }: { sessionId: string; ideas: stri
   // Each idea's dot flies from its Add button to the Improvements tab, like a
   // group's Add to improvements; Add all sends them one after another.
   function fly(list: string[]) {
-    const tab = document.getElementById("tab-improvements");
     list.forEach((idea, index) => {
       const button = [...(box.current?.querySelectorAll("button[data-idea]") ?? [])].find(
         (element) => element.getAttribute("data-idea") === idea,
       );
-      if (button) setTimeout(() => flyTo(button, tab), index * 120);
+      if (button) setTimeout(() => flyToImprovements(button), index * 120);
     });
   }
 
