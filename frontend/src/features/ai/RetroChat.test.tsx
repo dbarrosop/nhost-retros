@@ -485,6 +485,23 @@ describe("retro AI chat", () => {
     expect(requests.some(({ decisions }) => decisions)).toBe(false);
   });
 
+  it("Follow-up topics lists ideas with Add buttons, even after quiet lookups", async () => {
+    setup("facilitator", {
+      native: "read",
+      waitForTool: Promise.resolve(),
+      markdown: "- Cap meetings at 45 minutes\n- Name a staging owner",
+    });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Open assistant chat" }));
+    await user.click(screen.getByRole("button", { name: "Follow-up topics" }));
+    const ideas = await screen.findByRole("list", { name: "Suggested follow-ups" });
+    expect(
+      within(ideas).getByRole("button", { name: "Add: Cap meetings at 45 minutes" }),
+    ).toBeVisible();
+    expect(within(ideas).getByRole("button", { name: "Add: Name a staging owner" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Add all" })).toBeVisible();
+  });
+
   it("Group topics runs in one click and saves new themes without asking", async () => {
     const requests = setup("facilitator", {
       native: "review",

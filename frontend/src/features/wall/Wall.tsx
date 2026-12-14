@@ -1,11 +1,11 @@
 import { Link } from "@tanstack/react-router";
-import { useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ActionIcon } from "../../components/IconButton";
 import { ParticipantAvatar } from "../../components/ParticipantAvatar";
 import { useAuth } from "../../lib/auth";
 import { readFailed, useRetroQuery } from "../../lib/retro-api";
 import { useFacilitating } from "../../lib/view";
-
+import { useGrouping } from "../ai/grouping";
 import { RetroChat } from "../ai/RetroChat";
 import { type AnswersResult, addAnswer, answersQuery, type SharedAnswer } from "../answers/api";
 import { useImprovements } from "../improvements/Improvements";
@@ -179,7 +179,8 @@ function QuestionWall({
   const query = useAnswers(question.id);
   const locked = ended || readOnly || query.isError || query.isPending;
   const facilitating = useFacilitating(me?.roles);
-  const topics = useTopics(question.id, facilitating);
+  const live = useTopics(question.id, facilitating);
+  const topics = useHeldWhileGrouping(question.id, live);
   const changes = useGroupChanges(question.id);
   const answers = query.data?.retroAnswers ?? [];
   const hasTopics = facilitating && (topics.data?.retroTopics.length ?? 0) > 0;
@@ -378,4 +379,34 @@ export function Composer({
       />
     </WallBar>
   );
+}
+
+/** While the assistant groups this question, the board keeps showing what it
+ * showed before, then switches to the finished groups in one go. */
+function useHeldWhileGrouping(questionId: string, topics: ReturnType<typeof useTopics>) {
+  const grouping = useGrouping(questionId);
+  const [waiting, setWaiting] = useState(false);
+  const held = useRef(topics.data);
+  const { refetch } = topics;
+  const was = useRef(false);
+  useEffect(() => {
+    if (grouping) {
+      was.current = true;
+      setWaiting(true);
+      return;
+    }
+    if (!was.current) return;
+    was.current = false;
+    // Fetch the finished groups before letting go of the old view.
+    let current = true;
+    void refetch().finally(() => {
+      if (current) setWaiting(false);
+    });
+    return () => {
+      current = false;
+    };
+  }, [grouping, refetch]);
+  const hold = grouping || waiting;
+  if (!hold) held.current = topics.data;
+  return hold ? { ...topics, data: held.current } : topics;
 }

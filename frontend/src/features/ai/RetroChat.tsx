@@ -18,6 +18,7 @@ import {
 } from "./api";
 import { ChatMarkdown } from "./ChatMarkdown";
 import { FollowUps } from "./FollowUps";
+import { setGrouping } from "./grouping";
 import {
   mutationPreviews,
   pendingToolCalls,
@@ -148,6 +149,11 @@ export function RetroChat({
   const [job, setJob] = useState<Prompt | null>(null);
   const [step, setStep] = useState(0);
   const [saving, setSaving] = useState(false);
+  // Whatever way a job ends (done, failed, closed), the board stops waiting.
+  useEffect(() => {
+    if (!busy) setGrouping(questionId, false);
+    return () => setGrouping(questionId, false);
+  }, [busy, questionId]);
   // Move through the job's steps while it works; stay on the last one.
   useEffect(() => {
     if (!busy) return;
@@ -498,6 +504,8 @@ export function RetroChat({
     const prompt = action?.label ?? input;
     if (disabled || busy || !prompt.trim()) return;
     quick.current = action?.message ? action : null;
+    const grouping = action?.label === "Group topics";
+    if (grouping) setGrouping(questionId, true);
     setWorking(action?.working ?? "");
     setJob(action ?? null);
     setStep(0);
@@ -569,6 +577,7 @@ export function RetroChat({
           });
         }
       } finally {
+        if (grouping) setGrouping(questionId, false);
         quick.current = null;
         setWorking("");
         setJob(null);
@@ -699,7 +708,11 @@ export function RetroChat({
                     </strong>
                     {line.role === "assistant" ? (
                       (() => {
-                        const asked = lines[index - 1];
+                        // The click it answers, past the hidden data lookups.
+                        const asked = lines
+                          .slice(0, index)
+                          .reverse()
+                          .find((prior) => prior.role !== "tool");
                         const ideas =
                           role === "facilitator" &&
                           asked?.role === "user" &&
