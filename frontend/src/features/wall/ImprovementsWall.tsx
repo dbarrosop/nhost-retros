@@ -13,6 +13,7 @@ import {
 import { MovedTo, useImprovements } from "../improvements/Improvements";
 import { ConfirmAction, useChange } from "../sessions/controls";
 import { CardInput } from "./CardInput";
+import { WallBar } from "./WallBar";
 import { WallEmpty } from "./WallEmpty";
 
 /** The retro's improvements as a plain to-do list. The facilitator writes them
@@ -88,7 +89,7 @@ export function ImprovementsWall({
         </div>
       </div>
       {canEdit && (
-        <div className="wall-composer">
+        <WallBar>
           <CardInput
             label="Add an improvement"
             placeholder="Add an improvement…"
@@ -102,7 +103,7 @@ export function ImprovementsWall({
               })
             }
           />
-        </div>
+        </WallBar>
       )}
     </>
   );

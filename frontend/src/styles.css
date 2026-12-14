@@ -1785,11 +1785,56 @@ dialog .dialog-description {
 .wall-empty {
   padding: 3rem 1.5rem;
 }
+/* The bottom bar floats over the wall, darker than the page. While cards are
+ * underneath it blurs them, and its top edge glows with a soft shadow, like the
+ * dashboard's sticky headers but dark (Rui, 2026-12-14). */
 .wall-composer {
-  flex-shrink: 0;
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 2;
   padding: 0.75rem 1.5rem 1.25rem;
   border-top: 1px solid hsl(var(--border));
-  background: hsl(var(--background));
+  background: hsl(var(--backdrop) / 0.45);
+  backdrop-filter: blur(12px) saturate(150%);
+  -webkit-backdrop-filter: blur(12px) saturate(150%);
+  transition: box-shadow 0.2s;
+}
+.wall-composer::before,
+.wall-composer::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  pointer-events: none;
+  background: linear-gradient(to right, transparent, hsl(var(--foreground) / 0.3), transparent);
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+/* The bright line on the edge, and a blurred glow just above it. */
+.wall-composer::after {
+  top: -1px;
+  height: 1px;
+}
+.wall-composer::before {
+  top: -0.25rem;
+  height: 0.5rem;
+  background: linear-gradient(to right, transparent, hsl(var(--foreground) / 0.1), transparent);
+  filter: blur(4px);
+}
+.wall-composer[data-covering] {
+  box-shadow: 0 -24px 28px -16px hsl(var(--backdrop) / 0.4);
+}
+.wall-composer[data-covering]::before,
+.wall-composer[data-covering]::after {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wall-composer,
+  .wall-composer::before,
+  .wall-composer::after {
+    transition: none;
+  }
 }
 .card-input {
   display: flex;
@@ -1938,11 +1983,6 @@ dialog .dialog-description {
   margin-left: 0;
   border: 0;
   font-size: 0.55rem;
-}
-.wall-group-head .participant-avatar {
-  width: 1.75rem;
-  height: 1.75rem;
-  font-size: 0.6rem;
 }
 /* Inner cards: no outline, just a touch lighter than the person's box,
  * so the group's border is the only line on screen (Rui, 2026-12-09). */

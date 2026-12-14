@@ -15,6 +15,7 @@ import { CardInput } from "./CardInput";
 import { useGroupChanges, useTopics } from "./groups";
 import { ImprovementsWall } from "./ImprovementsWall";
 import { TopicWall } from "./TopicWall";
+import { WallBar } from "./WallBar";
 import { WallCard } from "./WallCard";
 import { WallEmpty } from "./WallEmpty";
 
@@ -378,7 +379,7 @@ export function Composer({
 }) {
   const change = useChange("user");
   return (
-    <div className="wall-composer">
+    <WallBar>
       <CardInput
         label="Your answer"
         // The question itself, as a prompt: "What went well…"
@@ -396,6 +397,6 @@ export function Composer({
           })
         }
       />
-    </div>
+    </WallBar>
   );
 }
