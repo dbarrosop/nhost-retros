@@ -587,6 +587,9 @@ export function RetroChat({
   }
 
   const empty = lines.length === 0 && !hasChat;
+  // While a one-click job runs, everything the AI says after your click stays
+  // hidden: the working line says what's happening (Rui, 2026-12-14).
+  const lastAsked = lines.findLastIndex((line) => line.role === "user");
   return (
     <>
       <button
@@ -701,7 +704,7 @@ export function RetroChat({
                 // Data lookups and saves run quietly; only the conversation shows.
                 // While a one-click job runs, its long reply stays hidden.
                 line.role === "tool" ||
-                (working && line.role === "assistant" && index === lines.length - 1) ? null : (
+                (working && line.role === "assistant" && index > lastAsked) ? null : (
                   <li key={line.id} className={`retro-chat-line retro-chat-${line.role}`}>
                     <strong className="retro-chat-speaker">
                       {line.role === "user" ? "You" : "Assistant"}
