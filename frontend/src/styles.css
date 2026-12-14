@@ -1974,7 +1974,8 @@ dialog .dialog-description {
     border-color 120ms,
     box-shadow 120ms;
 }
-.wall-card:hover {
+/* Hover only where the card does something: yours, or a facilitator can drag it. */
+.wall-card:is(.mine, .draggable):hover {
   border-color: hsl(var(--foreground) / 0.14);
   box-shadow: 0 4px 14px hsl(var(--backdrop) / 0.22);
 }
@@ -2011,12 +2012,12 @@ dialog .dialog-description {
 .wall-card .voter-avatars .participant-avatar {
   border-color: hsl(var(--card));
 }
-/* Voters overlap like the People stack on the home page (Rui, 2026-12-14). */
+/* Voters overlap like the People stack on the home page, no ring (Rui, 2026-12-14). */
 .wall-card .voter-avatars .participant-avatar {
   width: 1.6rem;
   height: 1.6rem;
   margin-left: -0.4rem;
-  border: 2px solid hsl(var(--background));
+  border: 0;
   font-size: 0.55rem;
 }
 .wall-card .voter-avatars .participant-avatar:first-child {
@@ -2029,7 +2030,8 @@ dialog .dialog-description {
   background: hsl(var(--foreground) / 0.045);
   box-shadow: none;
 }
-.wall-card:hover {
+/* Hover only where the card does something: yours, or a facilitator can drag it. */
+.wall-card:is(.mine, .draggable):hover {
   border-color: transparent;
   background: hsl(var(--foreground) / 0.075);
   box-shadow: none;

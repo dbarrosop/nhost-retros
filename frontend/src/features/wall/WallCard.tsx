@@ -30,7 +30,7 @@ export function WallCard({
   const author = mine ? "You" : answer.author?.displayName || answer.author?.email || "Someone";
   return (
     <article
-      className={`wall-card ${draggable ? "draggable" : ""}`}
+      className={`wall-card${mine ? " mine" : ""}${draggable ? " draggable" : ""}`}
       aria-label={mine ? "Your card" : showAuthor ? `Card by ${author}` : undefined}
       data-answer={answer.id}
       draggable={draggable && !editing}
