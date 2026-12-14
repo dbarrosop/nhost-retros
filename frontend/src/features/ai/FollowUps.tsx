@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { flyTo } from "../../lib/fly";
 import { addImprovement } from "../improvements/api";
 import { useImprovements } from "../improvements/Improvements";
 import { useChange } from "../sessions/controls";
@@ -15,9 +16,23 @@ export function FollowUps({ sessionId, ideas }: { sessionId: string; ideas: stri
   const existing = improvements.data?.retroSessions[0]?.improvements ?? [];
   const added = (idea: string) => existing.some((item) => same(item.text, idea));
   const left = ideas.filter((idea) => !added(idea));
+  const box = useRef<HTMLDivElement>(null);
+
+  // Each idea's dot flies from its Add button to the Improvements tab, like a
+  // group's Add to improvements; Add all sends them one after another.
+  function fly(list: string[]) {
+    const tab = document.getElementById("tab-improvements");
+    list.forEach((idea, index) => {
+      const button = [...(box.current?.querySelectorAll("button[data-idea]") ?? [])].find(
+        (element) => element.getAttribute("data-idea") === idea,
+      );
+      if (button) setTimeout(() => flyTo(button, tab), index * 120);
+    });
+  }
 
   async function save(list: string[]) {
     setFailed(false);
+    fly(list);
     setAdding((prior) => [...prior, ...list]);
     try {
       for (const text of list)
@@ -34,7 +49,7 @@ export function FollowUps({ sessionId, ideas }: { sessionId: string; ideas: stri
   }
 
   return (
-    <div className="retro-chat-followups">
+    <div className="retro-chat-followups" ref={box}>
       <p>Here are some follow-ups. Add the ones you want to Improvements.</p>
       <ul aria-label="Suggested follow-ups">
         {ideas.map((idea) => {
@@ -46,6 +61,7 @@ export function FollowUps({ sessionId, ideas }: { sessionId: string; ideas: stri
               <button
                 type="button"
                 className="secondary-button"
+                data-idea={idea}
                 disabled={done || busy || !improvements.isSuccess}
                 aria-label={done ? `Added: ${idea}` : `Add: ${idea}`}
                 onClick={() => void save([idea])}

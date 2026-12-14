@@ -2315,10 +2315,15 @@ fieldset.view-switch {
   text-align: left;
   cursor: text;
 }
+/* Renamable, not a link: a soft field look on hover, no underline (Rui, 2026-12-14). */
+.topic-name-button {
+  margin: -0.15rem -0.35rem;
+  padding: 0.15rem 0.35rem;
+  border-radius: 6px;
+  transition: background-color 120ms;
+}
 .topic-name-button:hover {
-  text-decoration: underline;
-  text-decoration-color: hsl(var(--muted-foreground));
-  text-underline-offset: 3px;
+  background: hsl(var(--foreground) / 0.07);
 }
 .topic-name-input {
   flex: 1;
@@ -2989,8 +2994,13 @@ dialog > .action-row {
   font-weight: 500;
   line-height: 1;
 }
+/* Every Add and Add all line up on the same right edge. */
+.retro-chat-followups li .secondary-button {
+  margin-left: auto;
+}
 .retro-chat-followups > .primary-link {
   justify-self: end;
+  margin-right: calc(0.6rem + 1px);
 }
 .retro-chat-followups li {
   padding: 0.45rem 0.6rem;
