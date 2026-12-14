@@ -112,15 +112,19 @@ export function TopicWall({
     };
     // A card that lands in a group is replaced on screen, so its own "drag
     // ended" never arrives: every drop (seen first, wherever it lands) ends it.
+    // Cleared on the next tick: removing the drop zones now would take them
+    // off the page before their own drop handler runs (a real mouse drop
+    // updates the page between handlers), and the drop would be lost.
     const landed = () => {
-      setOutside(false);
-      setDrag(null);
       setTimeout(() => {
         dragged.current = null;
+        setOutside(false);
+        setDrag(null);
       });
     };
     window.addEventListener("dragstart", start);
     window.addEventListener("dragover", over);
+    window.addEventListener("dragenter", over);
     window.addEventListener("drop", drop);
     window.addEventListener("dragend", end);
     window.addEventListener("drop", landed, true);
@@ -128,6 +132,7 @@ export function TopicWall({
       window.removeEventListener("drop", landed, true);
       window.removeEventListener("dragstart", start);
       window.removeEventListener("dragover", over);
+      window.removeEventListener("dragenter", over);
       window.removeEventListener("drop", drop);
       window.removeEventListener("dragend", end);
     };
@@ -321,10 +326,13 @@ function Masonry({
     return () => observer.disconnect();
   }, []);
   const memory = placed.current;
-  if (memory.count !== count) memory.columns = new Map();
-  memory.count = count;
   const keys = children.map((child) => String(child.key));
-  for (const key of memory.columns.keys()) if (!keys.includes(key)) memory.columns.delete(key);
+  // Rebalance from scratch when a group is added or removed (or the window
+  // width changes the column count); moving cards alone never moves groups.
+  const sameGroups =
+    memory.columns.size === keys.length && keys.every((key) => memory.columns.has(key));
+  if (memory.count !== count || !sameGroups) memory.columns = new Map();
+  memory.count = count;
   const heights = Array.from({ length: count }, (_, index) => (index === 0 ? firstWeight : 0));
   for (const [key, column] of memory.columns)
     heights[column] = (heights[column] ?? 0) + (weights.get(key) ?? 1);
@@ -366,6 +374,12 @@ function DropZone({
     <section
       aria-label={label}
       className={`drop-zone${over || active ? " drop-over" : ""}`}
+      onDragEnter={(event) => {
+        // Accept as soon as the card enters: a quick drop may come before any dragover.
+        if (!event.dataTransfer.types.includes(dragType)) return;
+        event.preventDefault();
+        setOver(true);
+      }}
       onDragOver={(event) => {
         if (!event.dataTransfer.types.includes(dragType)) return;
         event.preventDefault();
@@ -417,6 +431,12 @@ function DropGroup({
       className={`wall-group topic-group ${className} ${over ? "drop-over" : ""} ${flash ? "flash" : ""}`}
       data-group={group}
       aria-label={label}
+      onDragEnter={(event) => {
+        // Accept as soon as the card enters: a quick drop may come before any dragover.
+        if (!canEdit || !event.dataTransfer.types.includes(dragType)) return;
+        event.preventDefault();
+        setOver(true);
+      }}
       onDragOver={(event) => {
         if (!canEdit || !event.dataTransfer.types.includes(dragType)) return;
         event.preventDefault();
