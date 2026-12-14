@@ -278,6 +278,12 @@ function DropGroup({
         onDrop(id);
       }}
     >
+      {/* A drawn outline, as CSS dashes are too short to tell apart (Rui, 2026-12-14). */}
+      {/waiting|topic-new/.test(className) && (
+        <svg className="dashed-outline" aria-hidden="true">
+          <rect width="100%" height="100%" rx="14" ry="14" />
+        </svg>
+      )}
       {children}
     </section>
   );

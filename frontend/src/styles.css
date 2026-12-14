@@ -2276,8 +2276,28 @@ fieldset.view-switch {
     border-color 0.15s,
     background-color 0.15s;
 }
-.topic-group.waiting {
-  border-style: dashed;
+.topic-group.waiting,
+.topic-group.topic-new {
+  position: relative;
+  border-color: transparent;
+}
+.dashed-outline {
+  position: absolute;
+  inset: -1px;
+  width: calc(100% + 2px);
+  height: calc(100% + 2px);
+  overflow: visible;
+  pointer-events: none;
+}
+.dashed-outline rect {
+  fill: none;
+  stroke: hsl(var(--border));
+  stroke-width: 1.5;
+  stroke-dasharray: 8 7;
+  transition: stroke 120ms;
+}
+.topic-group.drop-over .dashed-outline rect {
+  stroke: hsl(var(--primary));
 }
 .topic-group.drop-over {
   border-color: hsl(var(--primary));
@@ -2343,7 +2363,6 @@ fieldset.view-switch {
   font-size: 0.85rem;
 }
 .topic-new {
-  border-style: dashed;
   background: transparent;
 }
 .topic-new-hint {
