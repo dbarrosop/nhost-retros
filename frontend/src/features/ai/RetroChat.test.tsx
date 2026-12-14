@@ -469,39 +469,49 @@ describe("retro AI chat", () => {
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
   });
 
-  it("shows running and finished read tools collapsed without an approval request", async () => {
+  it("runs read tools quietly, without tool lines or an approval request", async () => {
     let releaseTool = () => {};
     const waitForTool = new Promise<void>((resolve) => {
       releaseTool = resolve;
     });
     const requests = setup("facilitator", { native: "read", waitForTool });
-    const user = await send();
-    const querySummary = await screen.findByText("GraphQL query");
-    try {
-      expect(within(querySummary).getByText("Running")).toBeVisible();
-      expect(querySummary.closest("details")).not.toHaveAttribute("open");
-      expect(screen.getByText(readQuery)).not.toBeVisible();
-      await user.click(querySummary);
-      expect(screen.getByText(readQuery)).toBeVisible();
-      expect(screen.queryByRole("region", { name: "Tool response" })).not.toBeInTheDocument();
-    } finally {
-      releaseTool();
-    }
+    await send();
+    releaseTool();
     await screen.findByText("Pairing helped me unblock reviews.");
-    expect(within(querySummary).getByText("Result received")).toBeVisible();
-    const schemaSummary = screen.getByText("GraphQL schema");
-    expect(schemaSummary.closest("details")).not.toHaveAttribute("open");
-    const response = await screen.findByRole("region", { name: "Tool response" });
-    expect(response).toHaveTextContent(readResponse);
-    expect(response.querySelector("b")).not.toBeInTheDocument();
-    await user.click(querySummary);
-    await waitFor(() => expect(response).not.toBeInTheDocument());
-    await user.click(schemaSummary);
-    expect(await screen.findByRole("region", { name: "Tool response" })).toHaveTextContent(
-      "Empty response",
-    );
+    expect(screen.queryByText("GraphQL query")).not.toBeInTheDocument();
+    expect(screen.queryByText("GraphQL schema")).not.toBeInTheDocument();
+    expect(screen.queryByText(readQuery)).not.toBeInTheDocument();
     expect(screen.queryByText("Review proposed GraphQL changes")).not.toBeInTheDocument();
     expect(requests.some(({ decisions }) => decisions)).toBe(false);
+  });
+
+  it("Group topics runs in one click and saves new themes without asking", async () => {
+    const requests = setup("facilitator", {
+      native: "review",
+      calls: nativeCalls.slice(0, 2),
+    });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Open assistant chat" }));
+    await user.click(screen.getByRole("button", { name: "Group topics" }));
+    // The AI's own report is replaced by one short line.
+    await screen.findByText("Done. The topics are on the board.");
+    expect(screen.queryByText("Reviewed changes.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Review proposed GraphQL changes")).not.toBeInTheDocument();
+    expect(screen.getByText("Group topics", { selector: "p" })).toBeVisible();
+    const sent = JSON.parse(requests.find(({ message }) => message)?.message ?? "");
+    expect(sent.message).toMatch(/^Group this question's cards into themes and save them now/);
+    expect(requests.find(({ decisions }) => decisions)?.decisions).toEqual([
+      { tool_call_id: "read", approved: true },
+      { tool_call_id: "create-theme", approved: true },
+    ]);
+  });
+
+  it("still asks before a one-click job edits or deletes", async () => {
+    setup("facilitator", { native: "review" });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Open assistant chat" }));
+    await user.click(screen.getByRole("button", { name: "Group topics" }));
+    expect(await screen.findByText("Review proposed GraphQL changes")).toBeVisible();
   });
 
   it("shows native mutation inputs and approves only checked mutations in a mixed batch", async () => {
@@ -512,7 +522,7 @@ describe("retro AI chat", () => {
     const requests = setup("facilitator", { native: "review", waitForReviewStreamEnd });
     const user = await send();
     try {
-      await screen.findByText("GraphQL query");
+      await screen.findByText("Help me reflect");
       expect(screen.queryByText("Review proposed GraphQL changes")).not.toBeInTheDocument();
     } finally {
       finishReviewStream();
@@ -528,27 +538,8 @@ describe("retro AI chat", () => {
     await user.click(submit);
     await screen.findByText("Reviewed changes.");
     expect(screen.queryByText("Review proposed GraphQL changes")).not.toBeInTheDocument();
-    const mutations = screen.getAllByText("GraphQL mutation");
-    expect(mutations).toHaveLength(2);
-    for (const summary of mutations) expect(summary.closest("details")).not.toHaveAttribute("open");
-    const approved = screen.getByText("Approved · result received").closest("summary");
-    expect(approved).not.toBeNull();
-    expect(screen.getByText("Denied").closest("summary")).toBe(mutations[1]);
-    expect(screen.getByText(mutationText)).not.toBeVisible();
-    if (!approved) throw new Error("Missing approved tool summary");
-    expect(screen.queryByRole("region", { name: "Tool response" })).not.toBeInTheDocument();
-    await user.click(approved);
-    expect(screen.getByText(mutationText)).toBeVisible();
-    expect(await screen.findByRole("region", { name: "Tool response" })).toHaveTextContent(
-      '{"result":"create-theme"}',
-    );
-    const denied = screen.getByText("Denied").closest("summary");
-    if (!denied) throw new Error("Missing denied tool summary");
-    await user.click(approved);
-    await user.click(denied);
-    expect(await screen.findByRole("region", { name: "Tool response" })).toHaveTextContent(
-      "Tool call denied by user",
-    );
+    // Saves run quietly: no tool lines in the conversation.
+    expect(screen.queryByText("GraphQL mutation")).not.toBeInTheDocument();
     expect(requests.find(({ decisions }) => decisions)).toMatchObject({
       role: "facilitator",
       url: `http://localhost:8090/v1/agents/sessions/${chatId}/approve-tools`,
@@ -625,11 +616,7 @@ describe("retro AI chat", () => {
     await user.click(await screen.findByRole("button", { name: "Open assistant chat" }));
     await user.click(await screen.findByRole("button", { name: "Deny mutations" }));
     await screen.findByText("Reviewed changes.");
-    expect(screen.getAllByText("GraphQL mutation")).toHaveLength(2);
-    for (const summary of screen.getAllByText("GraphQL mutation")) {
-      expect(summary.closest("details")).not.toHaveAttribute("open");
-      expect(within(summary).getByText("Denied")).toBeVisible();
-    }
+    expect(screen.queryByText("GraphQL mutation")).not.toBeInTheDocument();
     expect(requests.some(({ message }) => message)).toBe(false);
     expect(requests.find(({ decisions }) => decisions)?.decisions).toEqual([
       { tool_call_id: "read", approved: true },
@@ -638,7 +625,7 @@ describe("retro AI chat", () => {
     ]);
   });
 
-  it("restores completed tool activity and Markdown without rereading or rerunning the tools", async () => {
+  it("restores Markdown without showing, rereading or rerunning past tools", async () => {
     sessionStorage.setItem("retro-ai:alice:facilitator:retro:question", chatId);
     const requests = setup("facilitator", {
       history: [
@@ -663,23 +650,9 @@ describe("retro AI chat", () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Open assistant chat" }));
     expect(await screen.findByRole("heading", { name: "Past suggestion" })).toBeVisible();
-    const querySummary = screen.getByText("GraphQL query");
-    expect(querySummary.closest("details")).not.toHaveAttribute("open");
-    expect(within(querySummary).getByText("Result received")).toBeVisible();
-    const mutationSummary = screen.getByText("GraphQL mutation");
-    expect(mutationSummary.closest("details")).not.toHaveAttribute("open");
-    expect(within(mutationSummary).getByText("Denied")).toBeVisible();
-    await user.click(mutationSummary);
-    expect(screen.getByText(mutationText)).toBeVisible();
-    expect(await screen.findByRole("region", { name: "Tool response" })).toHaveTextContent(
-      "Tool call denied by user",
-    );
+    expect(screen.queryByText("GraphQL query")).not.toBeInTheDocument();
+    expect(screen.queryByText("GraphQL mutation")).not.toBeInTheDocument();
     expect(screen.queryByText("private result")).not.toBeInTheDocument();
-    await user.click(mutationSummary);
-    await user.click(querySummary);
-    expect(await screen.findByRole("region", { name: "Tool response" })).toHaveTextContent(
-      "private result",
-    );
     expect(requests.some(({ message, decisions }) => message || decisions)).toBe(false);
   });
 

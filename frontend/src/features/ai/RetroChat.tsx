@@ -17,7 +17,6 @@ import {
   questionContext,
 } from "./api";
 import { ChatMarkdown } from "./ChatMarkdown";
-import { ToolActivity } from "./ToolActivity";
 import {
   mutationPreviews,
   pendingToolCalls,
@@ -48,10 +47,43 @@ type Props = {
   draftBlocked?: boolean;
 };
 
-const prompts = {
-  user: ["Help me get started", "Help me turn my thoughts into a card"],
-  facilitator: ["Group topics", "Follow-up topics"],
+type Prompt = {
+  label: string;
+  /** Sent instead of the label. One-click jobs say exactly what to do and save. */
+  message?: string;
+  /** Shown while it runs. Its saves need no extra approval: the click is it. */
+  working?: string;
+  /** Replaces the AI's own (long) reply once something was saved. */
+  done?: string;
 };
+const prompts: Record<AppRole, Prompt[]> = {
+  user: [{ label: "Help me get started" }, { label: "Help me turn my thoughts into a card" }],
+  facilitator: [
+    {
+      label: "Group topics",
+      working: "Grouping topics…",
+      done: "Done. The topics are on the board.",
+      message:
+        "Group this question's cards into themes and save them now. Read the current cards and existing themes. Reuse a fitting existing theme; otherwise create a short theme name of 2 to 4 plain words. Put every card that has no theme yet into exactly one theme. Do not ask questions, explain, or wait for confirmation: I approve these saves. When everything is saved, reply with one short line listing the theme names, nothing else.",
+    },
+    {
+      label: "Follow-up topics",
+      working: "Adding follow-ups…",
+      done: "Done. Added to Improvements.",
+      message:
+        "Turn this question's main themes into follow-up actions and save them now as improvements of this retro (insertRetroImprovements with this request's sessionId). Add at most 3, each one short, concrete line in plain words, and skip any already in the retro's improvements. Do not ask questions, explain, or wait for confirmation: I approve these saves. When saved, reply with one short line listing what you added, nothing else.",
+    },
+  ],
+};
+
+// One-click jobs only save new themes, card moves and improvements. Anything
+// else (deletes, edits) still goes to the approval list.
+const quickSaves = /^insertRetro(Topics?|AnswerTopics?|Improvements?)$/;
+function quickSaveOnly(query: string) {
+  if (/\b(delete|update)Retro/.test(query)) return false;
+  const fields = query.match(/\binsert\w+/g) ?? [];
+  return fields.length > 0 && fields.every((field) => quickSaves.test(field));
+}
 const maxMessage = 4000;
 const replyTimeout = 300_000;
 
@@ -83,6 +115,10 @@ export function RetroChat({
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [busy, setBusy] = useState(false);
+  // The one-click job running now, if any.
+  const quick = useRef<Prompt | null>(null);
+  const saved = useRef(0);
+  const [working, setWorking] = useState("");
   const [approval, setApproval] = useState<Approval | null>(null);
   const [hasChat, setHasChat] = useState(() => isUuid(sessionStorage.getItem(storageKey) ?? ""));
   const [notice, setNotice] = useState("");
@@ -210,7 +246,13 @@ export function RetroChat({
     }
     const mutations = mutationPreviews(calls);
     let selected: string[] = [];
-    if (mutations.length) {
+    if (
+      quick.current &&
+      mutations.length &&
+      mutations.every((mutation) => quickSaveOnly(mutation.query))
+    ) {
+      selected = mutations.map(({ id }) => id);
+    } else if (mutations.length) {
       selected = await new Promise<string[]>((resolve, reject) => {
         signal.throwIfAborted();
         const abort = () => reject(signal.reason);
@@ -340,8 +382,10 @@ export function RetroChat({
               response: event.content,
             }),
           );
-          if (event.type === "tool_result" && event.toolName === "graphql_mutation")
+          if (event.type === "tool_result" && event.toolName === "graphql_mutation") {
+            saved.current += 1;
             void api.invalidate();
+          }
         }
         if (event.type === "done") done = true;
         if (event.type === "stop_reason") {
@@ -413,13 +457,16 @@ export function RetroChat({
     setOpen(false);
   }
 
-  function send() {
-    if (disabled || busy || !input.trim()) return;
-    const prompt = input;
+  function send(action?: Prompt) {
+    const prompt = action?.label ?? input;
+    if (disabled || busy || !prompt.trim()) return;
+    quick.current = action?.message ? action : null;
+    setWorking(action?.working ?? "");
     followLatest.current = true;
     composer.current?.focus({ preventScroll: true });
     run(async (operation) => {
       const message = plainText(prompt, maxMessage);
+      const request = plainText(action?.message ?? prompt, maxMessage);
       const variables = { questionId, sessionId };
       let context: object;
       if (role === "facilitator") {
@@ -453,11 +500,38 @@ export function RetroChat({
       handle.current = conversation;
       setHasChat(true);
       sessionStorage.setItem(storageKey, conversation.id);
-      setLines((prior) => [...prior, { id: crypto.randomUUID(), role: "user", text: message }]);
-      setInput("");
-      await consumeReply(conversation, operation, {
-        message: JSON.stringify({ retroChat: 1, message, sessionId, questionId, context }),
-      });
+      const askedId = crypto.randomUUID();
+      setLines((prior) => [...prior, { id: askedId, role: "user", text: message }]);
+      if (!action) setInput("");
+      saved.current = 0;
+      try {
+        await consumeReply(conversation, operation, {
+          message: JSON.stringify({
+            retroChat: 1,
+            message: request,
+            sessionId,
+            questionId,
+            context,
+          }),
+        });
+        // A one-click job answers in one short line, not the AI's long report.
+        if (action?.done && saved.current > 0) {
+          const done = action.done;
+          setLines((prior) => {
+            const asked = prior.findIndex((line) => line.id === askedId) + 1;
+            return [
+              ...prior.slice(0, asked),
+              ...prior
+                .slice(asked)
+                .filter((line) => line.role !== "assistant")
+                .concat({ id: crypto.randomUUID(), role: "assistant", text: done }),
+            ];
+          });
+        }
+      } finally {
+        quick.current = null;
+        setWorking("");
+      }
     }, "The assistant couldn’t finish. Check your connection and reopen the chat to review any pending changes.");
   }
 
@@ -558,16 +632,13 @@ export function RetroChat({
               <fieldset className="retro-chat-prompts" aria-label="Suggested prompts">
                 {prompts[role].map((prompt) => (
                   <button
-                    key={prompt}
+                    key={prompt.label}
                     type="button"
                     className="secondary-button"
                     disabled={busy || disabled}
-                    onClick={() => {
-                      setInput(prompt);
-                      composer.current?.focus();
-                    }}
+                    onClick={() => send(prompt)}
                   >
-                    {prompt}
+                    {prompt.label}
                   </button>
                 ))}
               </fieldset>
@@ -575,10 +646,11 @@ export function RetroChat({
           )}
           {lines.length > 0 && (
             <ol className="retro-chat-messages" aria-label="Chat messages">
-              {lines.map((line) =>
-                line.role === "tool" ? (
-                  line.status !== "review" && <ToolActivity key={line.id} {...line} />
-                ) : (
+              {lines.map((line, index) =>
+                // Data lookups and saves run quietly; only the conversation shows.
+                // While a one-click job runs, its long reply stays hidden.
+                line.role === "tool" ||
+                (working && line.role === "assistant" && index === lines.length - 1) ? null : (
                   <li key={line.id} className={`retro-chat-line retro-chat-${line.role}`}>
                     <strong className="retro-chat-speaker">
                       {line.role === "user" ? "You" : "Assistant"}
@@ -636,9 +708,27 @@ export function RetroChat({
               : approval
                 ? "Waiting for your approval…"
                 : busy
-                  ? "Working on your chat…"
+                  ? working || "Working on your chat…"
                   : notice}
           </p>
+          {!empty && role === "facilitator" && (
+            <fieldset
+              className="retro-chat-prompts retro-chat-actions-row"
+              aria-label="Quick actions"
+            >
+              {prompts[role].map((prompt) => (
+                <button
+                  key={prompt.label}
+                  type="button"
+                  className="secondary-button"
+                  disabled={busy || disabled}
+                  onClick={() => send(prompt)}
+                >
+                  {prompt.label}
+                </button>
+              ))}
+            </fieldset>
+          )}
           <form
             className="retro-chat-composer"
             onSubmit={(event) => {

@@ -2076,7 +2076,7 @@ body:has(.wall) .site-header {
   align-items: center;
   min-height: 56px;
   padding: 0.6rem 1.5rem;
-  border-bottom: 1px solid hsl(var(--border));
+  /* The header around it draws the bottom line; two would make it 2px. */
   background: hsl(var(--muted) / 0.35);
 }
 .wall-name h1 {
@@ -2791,4 +2791,12 @@ fieldset.view-switch {
 .retro-chat-approval .action-row button {
   white-space: normal;
   text-align: left;
+}
+/* Quick actions stay at hand above the message box once a chat has started. */
+.retro-chat-actions-row {
+  margin-bottom: 0.6rem;
+}
+.retro-chat-actions-row button {
+  min-height: 32px;
+  padding-block: 0.25rem;
 }
