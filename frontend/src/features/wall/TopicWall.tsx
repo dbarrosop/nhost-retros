@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { IconButton } from "../../components/IconButton";
+import { ActionIcon, type ActionIconName, IconButton } from "../../components/IconButton";
 import { flyToImprovements } from "../../lib/fly";
 import { useRetroApi } from "../../lib/retro-api";
 import type { SharedAnswer } from "../answers/api";
@@ -162,8 +162,21 @@ export function TopicWall({
       )}
       {drag && (
         <div className="drop-zones">
-          <DropZone label="New group" onDrop={(answerId) => void startNewGroup(answerId)} />
-          {drag.grouped && <DropZone label="Not grouped" active={outside} onDrop={takeOut} />}
+          <DropZone
+            label="New group"
+            hint="Start a group with this card"
+            icon="newGroup"
+            onDrop={(answerId) => void startNewGroup(answerId)}
+          />
+          {drag.grouped && (
+            <DropZone
+              label="Not grouped"
+              hint="Take it out of its group"
+              icon="takeOut"
+              active={outside}
+              onDrop={takeOut}
+            />
+          )}
         </div>
       )}
       <section className="wall-groups topic-board" aria-label="Groups">
@@ -241,10 +254,14 @@ export function TopicWall({
 /** A pinned drop target shown while a card is dragged. */
 function DropZone({
   label,
+  hint,
+  icon,
   active = false,
   onDrop,
 }: {
   label: string;
+  hint: string;
+  icon: ActionIconName;
   active?: boolean;
   onDrop: (answerId: string) => void;
 }) {
@@ -269,7 +286,14 @@ function DropZone({
         onDrop(id);
       }}
     >
-      {label}
+      <svg className="dashed-outline" aria-hidden="true">
+        <rect width="100%" height="100%" rx="14" ry="14" />
+      </svg>
+      <span className="drop-zone-icon">
+        <ActionIcon name={icon} />
+      </span>
+      <strong>{label}</strong>
+      <span className="drop-zone-hint">{hint}</span>
     </section>
   );
 }

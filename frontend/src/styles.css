@@ -3001,36 +3001,62 @@ dialog > .action-row {
  * bar so they're always in the same place (Rui, 2026-12-14). */
 .drop-zones {
   position: fixed;
-  bottom: 7rem;
+  bottom: 6.5rem;
   left: 50%;
   z-index: 30;
   display: flex;
-  gap: 0.75rem;
+  gap: 1rem;
   transform: translateX(-50%);
   animation: drop-zones-in 0.15s ease-out;
 }
+/* Drop containers, not buttons: dashed like Not grouped yet, with an icon. */
 .drop-zone {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 0.3rem;
+  width: 15rem;
+  height: 8rem;
+  padding: 1rem;
+  border-radius: 14px;
+  background: hsl(var(--paper) / 0.85);
+  backdrop-filter: blur(12px);
+  box-shadow: var(--shadow-overlay);
+  color: hsl(var(--foreground));
+  font-size: 0.95rem;
+  text-align: center;
+  transition: background-color 120ms;
+}
+.drop-zone strong {
+  font-weight: 600;
+}
+.drop-zone-hint {
+  color: hsl(var(--muted-foreground));
+  font-size: 0.78rem;
+}
+.drop-zone-icon {
   display: grid;
   place-items: center;
-  min-width: 12rem;
-  height: 3.5rem;
-  padding: 0 1.25rem;
-  border: 1px solid hsl(var(--border));
-  border-radius: 12px;
-  background: hsl(var(--paper));
-  box-shadow: var(--shadow-overlay);
+  width: 2.25rem;
+  height: 2.25rem;
+  margin-bottom: 0.2rem;
+  border-radius: 50%;
+  background: hsl(var(--muted) / 0.5);
   color: hsl(var(--muted-foreground));
-  font-size: 0.9rem;
-  font-weight: 500;
   transition:
-    border-color 120ms,
     background-color 120ms,
     color 120ms;
 }
 .drop-zone.drop-over {
-  border-color: hsl(var(--primary));
   background: hsl(var(--primary) / 0.15);
-  color: hsl(var(--foreground));
+}
+.drop-zone.drop-over .drop-zone-icon {
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+}
+.drop-zone.drop-over .dashed-outline rect {
+  stroke: hsl(var(--primary));
 }
 @keyframes drop-zones-in {
   from {

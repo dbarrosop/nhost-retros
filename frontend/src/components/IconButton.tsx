@@ -15,6 +15,8 @@ const paths = {
   restore: "M3 7h4V3m10 4h-4V3M3 13h4v4m10-4h-4v4",
   minimize: "M4 10h12",
   send: "m10 16 0-12m-5 5 5-5 5 5",
+  newGroup: "M4 6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2ZM10 7v6m-3-3h6",
+  takeOut: "M9 4H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-3M10 10l6-6m-4 0h4v4",
 };
 export type ActionIconName = keyof typeof paths;
 
