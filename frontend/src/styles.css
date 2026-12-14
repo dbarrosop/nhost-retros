@@ -2435,15 +2435,26 @@ fieldset.view-switch {
   flex-shrink: 0;
   gap: 0.4rem;
 }
+/* Edit and delete always visible to the facilitator (Rui, 2026-12-14). */
 .todo-row-actions {
   display: flex;
   flex-shrink: 0;
-  opacity: 0;
-  transition: opacity 120ms;
 }
-.todo-row:hover .todo-row-actions,
-.todo-row-actions:focus-within {
-  opacity: 1;
+/* This retro and From earlier retros: one box each. */
+.todo-section + .todo-section {
+  margin-top: 2rem;
+}
+.todo-section-title {
+  margin: 0 0 0.6rem;
+  color: hsl(var(--muted-foreground));
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+.todo-section-empty {
+  margin: 0;
+  padding: 1.25rem 1rem;
+  color: hsl(var(--muted-foreground));
+  font-size: 0.9rem;
 }
 .todo-row-actions .icon-button {
   width: 28px;

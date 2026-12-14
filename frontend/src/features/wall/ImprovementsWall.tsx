@@ -14,7 +14,6 @@ import { MovedTo, useImprovements } from "../improvements/Improvements";
 import { ConfirmAction, useChange } from "../sessions/controls";
 import { CardInput } from "./CardInput";
 import { WallBar } from "./WallBar";
-import { WallEmpty } from "./WallEmpty";
 
 /** The retro's improvements as a plain to-do list. The facilitator writes them
  * after reading the groups and ticks them off; everyone else sees the list.
@@ -38,6 +37,19 @@ export function ImprovementsWall({
   const rank = (item: Improvement) => (item.movedToSessionId ? 2 : item.done ? 1 : 0);
   const sorted = [...items].sort(
     (a, b) => rank(a) - rank(b) || (b.createdAt ?? "").localeCompare(a.createdAt ?? ""),
+  );
+  // This retro's own improvements, then the ones carried from earlier retros,
+  // each in its own box (Rui, 2026-12-14).
+  const fresh = sorted.filter((item) => !from.get(item.text));
+  const earlier = sorted.filter((item) => from.get(item.text));
+  const row = (item: Improvement) => (
+    <ImprovementRow
+      key={item.id}
+      item={item}
+      from={from.get(item.text)}
+      canEdit={canEdit}
+      facilitator={facilitator}
+    />
   );
   const open = items.filter((item) => !item.movedToSessionId);
   const done = open.filter((item) => item.done).length;
@@ -63,28 +75,33 @@ export function ImprovementsWall({
           </div>
           {query.isPending && <p role="status">Loading improvements…</p>}
           {query.isError && <p role="alert">{readFailed}</p>}
-          {query.isSuccess && items.length === 0 && (
-            <WallEmpty
-              title={canEdit ? "No improvements yet" : "No improvements"}
-              text={
-                canEdit
-                  ? "Read the groups, then write what the team will do below. Anything left undone shows up in the next retro."
-                  : "The facilitator adds the team's improvements here."
-              }
-            />
+          {query.isSuccess && (
+            <section className="todo-section" aria-labelledby="todo-this-retro">
+              <h3 id="todo-this-retro" className="todo-section-title">
+                This retro
+              </h3>
+              {fresh.length > 0 ? (
+                <ul className="todo-board-list" aria-label="Improvements">
+                  {fresh.map(row)}
+                </ul>
+              ) : (
+                <p className="todo-board-list todo-section-empty">
+                  {canEdit
+                    ? "Nothing here yet. Add what the team will do below."
+                    : "Nothing here yet."}
+                </p>
+              )}
+            </section>
           )}
-          {sorted.length > 0 && (
-            <ul className="todo-board-list" aria-label="Improvements">
-              {sorted.map((item) => (
-                <ImprovementRow
-                  key={item.id}
-                  item={item}
-                  from={from.get(item.text)}
-                  canEdit={canEdit}
-                  facilitator={facilitator}
-                />
-              ))}
-            </ul>
+          {earlier.length > 0 && (
+            <section className="todo-section" aria-labelledby="todo-earlier">
+              <h3 id="todo-earlier" className="todo-section-title">
+                From earlier retros
+              </h3>
+              <ul className="todo-board-list" aria-label="Improvements from earlier retros">
+                {earlier.map(row)}
+              </ul>
+            </section>
           )}
         </div>
       </div>

@@ -81,11 +81,21 @@ export function TopicWall({
       dragged.current = null;
       setOutside(false);
     };
+    // A card that lands in a group is replaced on screen, so its own "drag
+    // ended" never arrives: every drop (seen first, wherever it lands) ends it.
+    const landed = () => {
+      setOutside(false);
+      setTimeout(() => {
+        dragged.current = null;
+      });
+    };
     window.addEventListener("dragstart", start);
     window.addEventListener("dragover", over);
     window.addEventListener("drop", drop);
     window.addEventListener("dragend", end);
+    window.addEventListener("drop", landed, true);
     return () => {
+      window.removeEventListener("drop", landed, true);
       window.removeEventListener("dragstart", start);
       window.removeEventListener("dragover", over);
       window.removeEventListener("drop", drop);

@@ -1016,8 +1016,8 @@ describe("wall board", () => {
     fireEvent.dragStart(within(group).getByText("A saved card"), { dataTransfer });
     fireEvent.dragOver(outside, { dataTransfer });
     expect(await screen.findByText("Drop to take it out of its group")).toBeInTheDocument();
+    // No "drag ended" signal: the drop alone clears the hint.
     fireEvent.drop(outside, { dataTransfer });
-    fireEvent.dragEnd(outside, { dataTransfer });
     await waitFor(() =>
       expect(app.requests.some((r) => r.query.includes("mutation TakeOut"))).toBe(true),
     );
