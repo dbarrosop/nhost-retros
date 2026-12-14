@@ -210,6 +210,7 @@ export function TopicWall({
         </div>
       )}
       <Masonry
+        frozen={drag !== null}
         firstWeight={waiting.length > 0 ? weight(waiting.length) : 0}
         weights={new Map(ordered.map(({ topic, items }) => [topic.id, weight(items.length)]))}
         first={
@@ -292,16 +293,19 @@ export function TopicWall({
 /** Roughly how tall a group is, counted in cards (for balancing columns). */
 const weight = (cards: number) => 0.6 + Math.max(cards, 0.4);
 
-/** Pinterest-style columns that fill the width. A group goes to the shortest
- * column when it first appears, then keeps that column: moving cards never
- * moves groups. Columns rebalance only when their number changes (window
- * width). Not grouped yet sits on top of the first column (Rui, 2026-12-14). */
+/** Pinterest-style columns that fill the width: each group goes to the
+ * shortest column, the same layout a refresh gives. While a card is being
+ * dragged the layout holds still, so nothing moves under the mouse; it settles
+ * right after the drop. Not grouped yet sits on top of the first column
+ * (Rui, 2026-12-14). */
 function Masonry({
+  frozen,
   first,
   firstWeight,
   weights,
   children,
 }: {
+  frozen: boolean;
   first: React.ReactNode;
   firstWeight: number;
   weights: Map<string, number>;
@@ -327,11 +331,10 @@ function Masonry({
   }, []);
   const memory = placed.current;
   const keys = children.map((child) => String(child.key));
-  // Rebalance from scratch when a group is added or removed (or the window
-  // width changes the column count); moving cards alone never moves groups.
-  const sameGroups =
-    memory.columns.size === keys.length && keys.every((key) => memory.columns.has(key));
-  if (memory.count !== count || !sameGroups) memory.columns = new Map();
+  // Laid out fresh every time, unless a drag is under way (new groups during a
+  // drag still find a column below).
+  if (!frozen || memory.count !== count) memory.columns = new Map();
+  for (const key of memory.columns.keys()) if (!keys.includes(key)) memory.columns.delete(key);
   memory.count = count;
   const heights = Array.from({ length: count }, (_, index) => (index === 0 ? firstWeight : 0));
   for (const [key, column] of memory.columns)
