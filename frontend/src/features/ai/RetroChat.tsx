@@ -17,6 +17,7 @@ import {
   questionContext,
 } from "./api";
 import { ChatMarkdown } from "./ChatMarkdown";
+import { FollowUps } from "./FollowUps";
 import {
   mutationPreviews,
   pendingToolCalls,
@@ -61,6 +62,10 @@ type Prompt = {
   saving?: string;
 };
 const thinking = ["Reading the board…", "Thinking…"];
+// Follow-ups are only suggested; the facilitator picks which to add (Rui, 2026-12-14).
+const followUpLabel = "Follow-up topics";
+const followUpMessage =
+  "Suggest 3 to 5 follow-up improvements for this question's main themes. Do not save anything and do not call any mutation. Skip any that are already in the retro's improvements. Reply with only a bulleted list, one improvement per line, each a short concrete action in plain words, under 12 words. No intro and no explanation.";
 const stepEvery = 2500;
 const prompts: Record<AppRole, Prompt[]> = {
   user: [{ label: "Help me get started" }, { label: "Help me turn my thoughts into a card" }],
@@ -80,24 +85,29 @@ const prompts: Record<AppRole, Prompt[]> = {
         "Group this question's cards into themes and save them now. Read the current cards and existing themes. Reuse a fitting existing theme; otherwise create a short theme name of 2 to 4 plain words. Put every card that has no theme yet into exactly one theme. Do not ask questions, explain, or wait for confirmation: I approve these saves. When everything is saved, reply with one short line listing the theme names, nothing else.",
     },
     {
-      label: "Follow-up topics",
-      working: "Adding follow-ups…",
-      done: "Done. Added to Improvements.",
+      label: followUpLabel,
+      working: "Thinking of follow-ups…",
       steps: ["Reading the topics…", "Thinking of follow-ups…", "Writing them down…"],
-      saving: "Adding to Improvements…",
-      message:
-        "Turn this question's main themes into follow-up actions and save them now as improvements of this retro (insertRetroImprovements with this request's sessionId). Add at most 3, each one short, concrete line in plain words, and skip any already in the retro's improvements. Do not ask questions, explain, or wait for confirmation: I approve these saves. When saved, reply with one short line listing what you added, nothing else.",
+      message: followUpMessage,
     },
   ],
 };
 
-// One-click jobs only save new themes, card moves and improvements. Anything
-// else (deletes, edits) still goes to the approval list.
-const quickSaves = /^insertRetro(Topics?|AnswerTopics?|Improvements?)$/;
+// One-click jobs only save new themes and card moves. Anything else
+// (improvements, deletes, edits) still goes to the approval list.
+const quickSaves = /^insertRetro(Topics?|AnswerTopics?)$/;
 function quickSaveOnly(query: string) {
   if (/\b(delete|update)Retro/.test(query)) return false;
   const fields = query.match(/\binsert\w+/g) ?? [];
   return fields.length > 0 && fields.every((field) => quickSaves.test(field));
+}
+/** The items of a bulleted or numbered list, without Markdown marks. */
+function bulletLines(text: string) {
+  return text
+    .split("\n")
+    .map((line) => /^\s*(?:[-*•]|\d+[.)])\s+(.+)$/.exec(line)?.[1] ?? "")
+    .map((item) => item.replace(/[*_`]/g, "").trim())
+    .filter(Boolean);
 }
 const maxMessage = 4000;
 const replyTimeout = 300_000;
@@ -688,7 +698,20 @@ export function RetroChat({
                       {line.role === "user" ? "You" : "Assistant"}
                     </strong>
                     {line.role === "assistant" ? (
-                      <ChatMarkdown>{line.text}</ChatMarkdown>
+                      (() => {
+                        const asked = lines[index - 1];
+                        const ideas =
+                          role === "facilitator" &&
+                          asked?.role === "user" &&
+                          (asked.text === followUpLabel || asked.text === followUpMessage)
+                            ? bulletLines(line.text)
+                            : [];
+                        return ideas.length > 0 ? (
+                          <FollowUps sessionId={sessionId} ideas={ideas} />
+                        ) : (
+                          <ChatMarkdown>{line.text}</ChatMarkdown>
+                        );
+                      })()
                     ) : (
                       <p>{line.text}</p>
                     )}

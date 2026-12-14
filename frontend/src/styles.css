@@ -2942,3 +2942,46 @@ fieldset.view-switch {
 .todo-row[hidden] {
   display: none;
 }
+/* Pop-up buttons sit on the right: Cancel, then the action (Rui, 2026-12-14). */
+dialog > .action-row {
+  justify-content: flex-end;
+}
+/* Suggested follow-ups: each with its own Add, and Add all below. */
+.retro-chat-followups {
+  display: grid;
+  gap: 0.75rem;
+}
+.retro-chat-followups p {
+  margin: 0;
+}
+.retro-chat-followups ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid hsl(var(--border) / 0.7);
+  border-radius: 10px;
+}
+.retro-chat-followups li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.55rem 0.75rem;
+}
+.retro-chat-followups li + li {
+  border-top: 1px solid hsl(var(--border) / 0.7);
+}
+.retro-chat-followups li span {
+  flex: 1;
+  min-width: 0;
+}
+.retro-chat-followups li .secondary-button {
+  flex: none;
+  min-height: 30px;
+  height: 30px;
+  padding: 0 0.75rem;
+  font-size: 0.8rem;
+}
+.retro-chat-followups > .primary-link {
+  justify-self: end;
+}
