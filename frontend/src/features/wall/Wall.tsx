@@ -366,7 +366,9 @@ export function Composer({
         placeholder={`${question.trim().replace(/[?.!:…\s]+$/, "")}…`}
         submit="Add card"
         initial={initial}
-        autoFocus
+        // Never focused on its own (Rui, 2026-12-14); only when the assistant
+        // just put a draft in it.
+        autoFocus={Boolean(initial)}
         big
         onTextChange={onTextChange}
         onSend={(text) =>
