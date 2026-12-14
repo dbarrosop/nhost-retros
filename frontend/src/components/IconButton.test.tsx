@@ -14,7 +14,7 @@ describe("compact action buttons", () => {
       const label = `${icon} action`;
       const view = render(<IconButton ref={ref} label={label} icon={icon} onClick={onClick} />);
       const button = screen.getByRole("button", { name: label });
-      expect(button).toHaveAttribute("title", label);
+      expect(button).toHaveAttribute("data-tooltip", label);
       expect(button).toHaveAttribute("type", "button");
       expect(within(button).getByText(label)).toHaveClass("sr-only");
       expect(button.querySelector("svg")).toHaveAttribute("aria-hidden", "true");

@@ -165,6 +165,7 @@ export function TextForm({
 
 export function ConfirmAction({
   label,
+  tooltip,
   icon,
   title,
   description,
@@ -175,6 +176,7 @@ export function ConfirmAction({
   danger = false,
 }: {
   label: string;
+  tooltip?: string;
   icon?: ActionIconName;
   /** The confirm button in the destructive color. */
   danger?: boolean;
@@ -193,6 +195,7 @@ export function ConfirmAction({
         <IconButton
           ref={trigger}
           label={label}
+          tooltip={tooltip}
           icon={icon}
           danger
           disabled={disabled}

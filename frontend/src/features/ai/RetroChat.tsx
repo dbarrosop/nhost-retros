@@ -55,7 +55,13 @@ type Prompt = {
   working?: string;
   /** Replaces the AI's own (long) reply once something was saved. */
   done?: string;
+  /** What the assistant is doing, shown one after another while it works. */
+  steps?: string[];
+  /** Shown once it starts saving. */
+  saving?: string;
 };
+const thinking = ["Reading the board…", "Thinking…"];
+const stepEvery = 2500;
 const prompts: Record<AppRole, Prompt[]> = {
   user: [{ label: "Help me get started" }, { label: "Help me turn my thoughts into a card" }],
   facilitator: [
@@ -63,6 +69,13 @@ const prompts: Record<AppRole, Prompt[]> = {
       label: "Group topics",
       working: "Grouping topics…",
       done: "Done. The topics are on the board.",
+      steps: [
+        "Reading the cards…",
+        "Looking for common themes…",
+        "Naming the topics…",
+        "Putting each card in a topic…",
+      ],
+      saving: "Saving the topics…",
       message:
         "Group this question's cards into themes and save them now. Read the current cards and existing themes. Reuse a fitting existing theme; otherwise create a short theme name of 2 to 4 plain words. Put every card that has no theme yet into exactly one theme. Do not ask questions, explain, or wait for confirmation: I approve these saves. When everything is saved, reply with one short line listing the theme names, nothing else.",
     },
@@ -70,6 +83,8 @@ const prompts: Record<AppRole, Prompt[]> = {
       label: "Follow-up topics",
       working: "Adding follow-ups…",
       done: "Done. Added to Improvements.",
+      steps: ["Reading the topics…", "Thinking of follow-ups…", "Writing them down…"],
+      saving: "Adding to Improvements…",
       message:
         "Turn this question's main themes into follow-up actions and save them now as improvements of this retro (insertRetroImprovements with this request's sessionId). Add at most 3, each one short, concrete line in plain words, and skip any already in the retro's improvements. Do not ask questions, explain, or wait for confirmation: I approve these saves. When saved, reply with one short line listing what you added, nothing else.",
     },
@@ -119,6 +134,16 @@ export function RetroChat({
   const quick = useRef<Prompt | null>(null);
   const saved = useRef(0);
   const [working, setWorking] = useState("");
+  // The live "what it's doing" line: which job, which step, and whether saving.
+  const [job, setJob] = useState<Prompt | null>(null);
+  const [step, setStep] = useState(0);
+  const [saving, setSaving] = useState(false);
+  // Move through the job's steps while it works; stay on the last one.
+  useEffect(() => {
+    if (!busy) return;
+    const timer = setInterval(() => setStep((current) => current + 1), stepEvery);
+    return () => clearInterval(timer);
+  }, [busy]);
   const [approval, setApproval] = useState<Approval | null>(null);
   const [hasChat, setHasChat] = useState(() => isUuid(sessionStorage.getItem(storageKey) ?? ""));
   const [notice, setNotice] = useState("");
@@ -252,6 +277,7 @@ export function RetroChat({
       mutations.every((mutation) => quickSaveOnly(mutation.query))
     ) {
       selected = mutations.map(({ id }) => id);
+      setSaving(true);
     } else if (mutations.length) {
       selected = await new Promise<string[]>((resolve, reject) => {
         signal.throwIfAborted();
@@ -363,6 +389,7 @@ export function RetroChat({
           const id = `tool:${crypto.randomUUID()}`;
           activityIds.set(event.toolCallID, id);
           const preview = toolPreview({ ...event, id });
+          if (event.name === "graphql_mutation") setSaving(true);
           setLines((prior) =>
             recordTool(prior, {
               id,
@@ -462,6 +489,9 @@ export function RetroChat({
     if (disabled || busy || !prompt.trim()) return;
     quick.current = action?.message ? action : null;
     setWorking(action?.working ?? "");
+    setJob(action ?? null);
+    setStep(0);
+    setSaving(false);
     followLatest.current = true;
     composer.current?.focus({ preventScroll: true });
     run(async (operation) => {
@@ -531,6 +561,8 @@ export function RetroChat({
       } finally {
         quick.current = null;
         setWorking("");
+        setJob(null);
+        setSaving(false);
       }
     }, "The assistant couldn’t finish. Check your connection and reopen the chat to review any pending changes.");
   }
@@ -681,6 +713,28 @@ export function RetroChat({
               )}
             </ol>
           )}
+          {busy &&
+            !approval &&
+            (job?.message || lines.at(-1)?.role !== "assistant") &&
+            (() => {
+              const steps = job?.steps ?? thinking;
+              const text =
+                saving && job?.saving
+                  ? job.saving
+                  : (steps[Math.min(step, steps.length - 1)] ?? "Thinking…");
+              return (
+                <p className="retro-chat-thinking" aria-hidden="true">
+                  <span className="retro-chat-thinking-dots">
+                    <span />
+                    <span />
+                    <span />
+                  </span>
+                  <span key={text} className="retro-chat-thinking-text">
+                    {text}
+                  </span>
+                </p>
+              );
+            })()}
           {approval && (
             <ToolApproval
               mutations={approval.mutations}
@@ -702,7 +756,8 @@ export function RetroChat({
               {error}
             </p>
           )}
-          <p role="status" className="retro-chat-status">
+          {/* While it works, the animated line says it; this stays for screen readers. */}
+          <p role="status" className={busy && !approval ? "sr-only" : "retro-chat-status"}>
             {disabled
               ? "Chat is unavailable right now."
               : approval

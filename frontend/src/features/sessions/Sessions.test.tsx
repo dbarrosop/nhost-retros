@@ -811,7 +811,7 @@ describe("authorized retrospective workspace", () => {
     ).toHaveAttribute("aria-current", "page");
     for (const name of ["End session", "Delete retrospective"]) {
       const button = within(sessionActions).getByRole("button", { name });
-      expect(button).toHaveAttribute("title", name);
+      expect(button).toHaveAttribute("data-tooltip", name);
       expect(within(button).getByText(name)).toHaveClass("sr-only");
     }
     const questionHeading = screen.getByRole("heading", { name: "What helped?" });

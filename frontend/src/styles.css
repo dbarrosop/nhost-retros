@@ -916,6 +916,44 @@ button.primary-link {
   background: transparent;
   color: hsl(var(--muted-foreground));
 }
+/* Fast tooltip: shows after a short hover, unlike the browser's slow one. */
+.icon-button[data-tooltip] {
+  position: relative;
+}
+.icon-button[data-tooltip]::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  z-index: 20;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: 6px;
+  background: hsl(var(--paper));
+  box-shadow: var(--shadow-overlay);
+  color: hsl(var(--foreground));
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, 2px);
+  transition:
+    opacity 0.12s,
+    transform 0.12s;
+}
+.icon-button[data-tooltip]:hover::after,
+.icon-button[data-tooltip]:focus-visible::after {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  transition-delay: 0.15s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .icon-button[data-tooltip]::after {
+    transition: none;
+  }
+}
 .icon-button:hover:not(:disabled) {
   background: hsl(var(--primary) / 0.07);
   color: hsl(var(--primary));
@@ -1973,16 +2011,16 @@ dialog .dialog-description {
 .wall-card .voter-avatars .participant-avatar {
   border-color: hsl(var(--card));
 }
-/* Voters look exactly like everyone's avatar elsewhere: no ring, no overlap. */
-.wall-card .voter-avatars {
-  gap: 0.2rem;
-}
+/* Voters overlap like the People stack on the home page (Rui, 2026-12-14). */
 .wall-card .voter-avatars .participant-avatar {
-  width: 1.5rem;
-  height: 1.5rem;
-  margin-left: 0;
-  border: 0;
+  width: 1.6rem;
+  height: 1.6rem;
+  margin-left: -0.4rem;
+  border: 2px solid hsl(var(--background));
   font-size: 0.55rem;
+}
+.wall-card .voter-avatars .participant-avatar:first-child {
+  margin-left: 0;
 }
 /* Inner cards: no outline, just a touch lighter than the person's box,
  * so the group's border is the only line on screen (Rui, 2026-12-09). */
@@ -2246,8 +2284,17 @@ fieldset.view-switch {
   border-color: hsl(var(--primary));
   background: hsl(var(--primary) / 0.08);
 }
-.topic-group .wall-group-head .count-badge {
-  margin-left: 0;
+/* Group titles read as titles (Rui, 2026-12-14). */
+.topic-group .wall-group-head {
+  color: hsl(var(--foreground));
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+/* Long titles wrap instead of being cut off. */
+.topic-group .wall-group-name {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
 }
 .topic-group .wall-group-head .icon-button {
   width: 28px;
@@ -2794,4 +2841,62 @@ fieldset.view-switch {
 .retro-chat-actions-row button {
   min-height: 32px;
   padding-block: 0.25rem;
+}
+/* In the assistant's header the window edge would cut a tooltip above. */
+.retro-chat-header .icon-button[data-tooltip]::after {
+  top: calc(100% + 6px);
+  bottom: auto;
+}
+/* The assistant at work: three pulsing dots and a line that changes as it goes. */
+.retro-chat-thinking {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0.9rem 0 0;
+  color: hsl(var(--muted-foreground));
+  font-size: 0.85rem;
+}
+.retro-chat-thinking-dots {
+  display: inline-flex;
+  gap: 0.25rem;
+}
+.retro-chat-thinking-dots span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: hsl(var(--primary));
+  animation: thinking-dot 1.2s ease-in-out infinite;
+}
+.retro-chat-thinking-dots span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.retro-chat-thinking-dots span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+.retro-chat-thinking-text {
+  animation: thinking-text 0.35s ease-out;
+}
+@keyframes thinking-dot {
+  0%,
+  80%,
+  100% {
+    opacity: 0.25;
+    transform: translateY(0);
+  }
+  40% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+}
+@keyframes thinking-text {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .retro-chat-thinking-dots span,
+  .retro-chat-thinking-text {
+    animation: none;
+  }
 }

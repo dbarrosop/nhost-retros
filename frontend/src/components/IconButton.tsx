@@ -38,12 +38,15 @@ export function ActionIcon({ name }: { name: ActionIconName }) {
 
 export function IconButton({
   label,
+  tooltip,
   icon,
   danger = false,
   className = "",
   ...props
 }: Omit<ComponentPropsWithRef<"button">, "children" | "aria-label" | "title" | "type"> & {
   label: string;
+  /** A short hover text (1 to 4 words) when the label names the item. */
+  tooltip?: string;
   icon: ActionIconName;
   danger?: boolean;
 }) {
@@ -52,7 +55,7 @@ export function IconButton({
       {...props}
       type="button"
       className={`icon-button${danger ? " icon-button-danger" : ""}${className ? ` ${className}` : ""}`}
-      title={label}
+      data-tooltip={tooltip ?? label}
     >
       <ActionIcon name={icon} />
       <span className="sr-only">{label}</span>

@@ -178,6 +178,7 @@ function ImprovementRow({
           <IconButton label="Edit improvement" icon="edit" onClick={() => setEditing(true)} />
           <ConfirmAction
             label={`Delete improvement: ${item.text}`}
+            tooltip="Delete"
             icon="delete"
             danger
             title="Delete this improvement?"

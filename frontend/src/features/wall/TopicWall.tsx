@@ -99,7 +99,6 @@ export function TopicWall({
           <section className="wall-group topic-group waiting" aria-label="Not grouped yet">
             <header className="wall-group-head">
               <span className="wall-group-name">Not grouped yet</span>
-              <span className="count-badge">{waiting.length}</span>
             </header>
             {waiting.map(card)}
           </section>
@@ -137,13 +136,13 @@ export function TopicWall({
                 ) : (
                   <span className="wall-group-name">{topic.name}</span>
                 )}
-                <span className="count-badge">{items.length}</span>
                 {canEdit && topic.name !== "Other" && (
                   <SendToImprovements sessionId={sessionId} name={topic.name} />
                 )}
                 {canEdit && (
                   <ConfirmAction
                     label={`Delete group ${topic.name}`}
+                    tooltip="Delete group"
                     icon="delete"
                     danger
                     title="Delete this group?"
