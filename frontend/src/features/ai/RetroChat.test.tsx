@@ -8,6 +8,7 @@ import { Answers } from "../answers/Answers";
 import agents from "./agents.json";
 import { minimalBoardContext } from "./api";
 import { RetroChat } from "./RetroChat";
+import { getAgentSessionQuery, insertAgentSessionMutation } from "./sdk-session-queries.fixture";
 
 const auth = vi.hoisted(() => {
   vi.stubEnv("VITE_NHOST_SUBDOMAIN", "local");
@@ -276,6 +277,10 @@ function setup(
   return requests;
 }
 
+function normalizedQuery(query: string | undefined) {
+  return query?.replace(/\s+/g, " ").trim();
+}
+
 async function send() {
   const user = userEvent.setup();
   await user.click(await screen.findByRole("button", { name: "Open assistant chat" }));
@@ -389,9 +394,9 @@ describe("retro AI chat", () => {
       },
     });
     expect(call?.message).not.toMatch(/hidden@example|internal-id|private\.test/);
-    expect(
-      requests.find(({ query }) => query?.includes("mutation insertAgentSession"))?.variables,
-    ).toEqual({ object: { agentID: agents.facilitator } });
+    const insert = requests.find(({ query }) => query?.includes("mutation insertAgentSession"));
+    expect(normalizedQuery(insert?.query)).toBe(normalizedQuery(insertAgentSessionMutation));
+    expect(insert?.variables).toEqual({ object: { agentID: agents.facilitator } });
     expect(screen.queryByRole("button", { name: "Use as card draft" })).not.toBeInTheDocument();
   });
 
@@ -410,6 +415,9 @@ describe("retro AI chat", () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Open assistant chat" }));
     await screen.findByText("Earlier reflection");
+    const resume = requests.find(({ query }) => query?.includes("query getAgentSession"));
+    expect(normalizedQuery(resume?.query)).toBe(normalizedQuery(getAgentSessionQuery));
+    expect(resume?.variables).toEqual({ sessionID: chatId });
     expect(screen.queryByText(/Do not render this snapshot/)).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Delete chat" }));
     await user.click(

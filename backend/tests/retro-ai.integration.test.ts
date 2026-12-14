@@ -1,24 +1,14 @@
 import { describe, expect, it } from "vitest";
 import agents from "../../frontend/src/features/ai/agents.json" with { type: "json" };
+import {
+  getAgentSessionQuery,
+  insertAgentSessionMutation,
+} from "../../frontend/src/features/ai/sdk-session-queries.fixture.ts";
 import { setFacilitator } from "../scripts/facilitator.ts";
 import { type Actor, actor, cleanupActor, newGroup } from "./lib/auth.ts";
 import { data, gql } from "./lib/retro.ts";
 import { connect, guard } from "./lib/target.ts";
 
-// Exercise the SDK's GraphQL contract directly with both engines and real JWTs.
-const insertChat = `mutation InsertChat($object: aiAgentSessions_insert_input!) {
-  insertAiAgentSession(object: $object) { id }
-}`;
-const getChat = `query GetChat($sessionID: uuid!) {
-  aiAgentSession(id: $sessionID) {
-    id
-    agentID
-    userID
-    agentMessages(order_by: { createdAt: asc, seq: asc }) {
-      id role content toolCalls toolCallID toolName createdAt
-    }
-  }
-}`;
 const deleteChat = `mutation DeleteRetroChat($id: uuid!) {
   deleteAiAgentSession(id: $id) { id }
 }`;
@@ -69,9 +59,9 @@ describe("AI chat on the app's GraphQL endpoint", () => {
           role: keyof typeof agents,
         ) => gql(target, url, who, role, query, variables);
         const insert = (who: Actor, role: keyof typeof agents, agentID = agents[role]) =>
-          run(insertChat, { object: { agentID } }, who, role);
+          run(insertAgentSessionMutation, { object: { agentID } }, who, role);
         const resume = (id: string, who: Actor, role: keyof typeof agents) =>
-          run(getChat, { sessionID: id }, who, role);
+          run(getAgentSessionQuery, { sessionID: id }, who, role);
         const remove = (id: string, who: Actor, role: keyof typeof agents) =>
           run(deleteChat, { id }, who, role);
         const deniedInsert = async (result: ReturnType<typeof insert>) => {
