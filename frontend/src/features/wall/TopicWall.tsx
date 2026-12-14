@@ -179,20 +179,23 @@ export function TopicWall({
           )}
         </div>
       )}
-      <section className="wall-groups topic-board" aria-label="Groups">
-        {waiting.length > 0 && (
-          <DropGroup
-            label="Not grouped yet"
-            canEdit={canEdit}
-            className={outside ? "waiting drop-over" : "waiting"}
-            onDrop={takeOut}
-          >
-            <header className="wall-group-head">
-              <span className="wall-group-name">Not grouped yet</span>
-            </header>
-            {waiting.map(card)}
-          </DropGroup>
-        )}
+      <Masonry
+        first={
+          waiting.length > 0 && (
+            <DropGroup
+              label="Not grouped yet"
+              canEdit={canEdit}
+              className={outside ? "waiting drop-over" : "waiting"}
+              onDrop={takeOut}
+            >
+              <header className="wall-group-head">
+                <span className="wall-group-name">Not grouped yet</span>
+              </header>
+              {waiting.map(card)}
+            </DropGroup>
+          )
+        }
+      >
         {ordered.map(({ topic, items }) => {
           return (
             <DropGroup
@@ -246,8 +249,45 @@ export function TopicWall({
             </DropGroup>
           );
         })}
-      </section>
+      </Masonry>
     </>
+  );
+}
+
+/** Pinterest-style columns that fill the width. Each group keeps its column
+ * (group 1 in column 1, 2 in 2, and so on, wrapping), so moving cards never
+ * moves groups; Not grouped yet sits on top of the first column (Rui, 2026-12-14). */
+function Masonry({ first, children }: { first: React.ReactNode; children: React.ReactNode[] }) {
+  const box = useRef<HTMLElement>(null);
+  const [count, setCount] = useState(1);
+  useEffect(() => {
+    const element = box.current;
+    if (!element) return;
+    const measure = () => {
+      const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      const column = 19 * rem;
+      const gap = 1.25 * rem;
+      setCount(Math.max(1, Math.floor((element.clientWidth + gap) / (column + gap))));
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  const columns = Array.from({ length: count }, (_, index) =>
+    children.filter((_, item) => item % count === index),
+  );
+  return (
+    <section ref={box} className="wall-groups topic-board" aria-label="Groups">
+      {columns.map((column, index) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: columns are positions
+        <div key={index} className="topic-column">
+          {index === 0 && first}
+          {column}
+        </div>
+      ))}
+    </section>
   );
 }
 

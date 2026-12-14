@@ -2926,13 +2926,19 @@ fieldset.view-switch {
 /* Groups sit left to right, one column each, using the whole width; newspaper
  * columns stacked them on the left and moved them as they grew (Rui, 2026-12-14). */
 .wall-groups.topic-board {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr));
-  align-items: start;
+  display: flex;
+  align-items: flex-start;
   gap: 1.25rem;
   columns: auto;
 }
-.wall-groups.topic-board > .wall-group {
+/* Pinterest-style: each column stacks its groups with no gaps. */
+.topic-column {
+  display: grid;
+  flex: 1 1 0;
+  gap: 1.25rem;
+  min-width: 0;
+}
+.topic-column > .wall-group {
   margin-bottom: 0;
 }
 .todo-row[hidden] {
