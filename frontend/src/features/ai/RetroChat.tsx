@@ -50,7 +50,7 @@ type Props = {
 
 const prompts = {
   user: ["Help me get started", "Help me turn my thoughts into a card"],
-  facilitator: ["Suggest themes and groups", "Draft follow-up actions"],
+  facilitator: ["Group topics", "Follow-up topics"],
 };
 const maxMessage = 4000;
 const replyTimeout = 300_000;
