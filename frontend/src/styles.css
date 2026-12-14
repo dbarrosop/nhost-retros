@@ -3075,3 +3075,35 @@ dialog > .action-row {
     animation: none;
   }
 }
+/* Where a card just landed: the group's border flashes twice. */
+.topic-group.flash {
+  animation: group-flash 1.1s ease-in-out;
+}
+@keyframes group-flash {
+  0%,
+  50%,
+  100% {
+    border-color: hsl(var(--border) / 0.7);
+    box-shadow: 0 0 0 0 hsl(var(--primary) / 0);
+  }
+  25%,
+  75% {
+    border-color: hsl(var(--primary));
+    box-shadow: 0 0 0 3px hsl(var(--primary) / 0.25);
+  }
+}
+.topic-group.waiting.flash .dashed-outline rect {
+  animation: group-flash-dashes 1.1s ease-in-out;
+}
+@keyframes group-flash-dashes {
+  25%,
+  75% {
+    stroke: hsl(var(--primary));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .topic-group.flash,
+  .topic-group.waiting.flash .dashed-outline rect {
+    animation: none;
+  }
+}

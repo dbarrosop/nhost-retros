@@ -42,8 +42,30 @@ export function TopicWall({
   const ordered = topics.retroTopics
     .map((topic) => ({ topic, items: inTopic(topic.id) }))
     .sort((a, b) => Number(a.topic.name === "Other") - Number(b.topic.name === "Other"));
+  // The group a card just landed in flashes its border twice, and scrolls into
+  // view if needed, so you can see where it went (Rui, 2026-12-14).
+  const [flash, setFlash] = useState<string | null>(null);
+  const flashTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const flashGroup = (id: string) => {
+    clearTimeout(flashTimer.current);
+    setFlash(id);
+    flashTimer.current = setTimeout(() => setFlash(null), 2500);
+  };
+  useEffect(() => () => clearTimeout(flashTimer.current), []);
+  useEffect(() => {
+    if (!flash) return;
+    document
+      .querySelector(`[data-group="${CSS.escape(flash)}"]`)
+      ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [flash]);
+  const moveTo = (answerId: string, topicId: string) => {
+    flashGroup(topicId);
+    void changes.move(answerId, topicId).catch(() => {});
+  };
   const takeOut = (answerId: string) => {
-    if (topicOf.has(answerId)) void changes.takeOut(answerId).catch(() => {});
+    if (!topicOf.has(answerId)) return;
+    flashGroup("waiting");
+    void changes.takeOut(answerId).catch(() => {});
   };
   // While a card is dragged, two drop zones are pinned above the input bar:
   // New group, and Not grouped for a grouped card (Rui, 2026-12-14). A grouped
@@ -114,7 +136,10 @@ export function TopicWall({
   // A new group opens its name for typing as soon as it shows up.
   async function startNewGroup(answerId: string) {
     const id = await changes.newGroup(answerId, "New group").catch(() => undefined);
-    if (id) setRenaming(id);
+    if (id) {
+      setRenaming(id);
+      flashGroup(id);
+    }
   }
   const renamingId = renaming;
 
@@ -137,7 +162,7 @@ export function TopicWall({
               const value = event.target.value;
               if (value === newGroupValue) void startNewGroup(answer.id);
               else if (!value) takeOut(answer.id);
-              else if (value) void changes.move(answer.id, value).catch(() => {});
+              else if (value) moveTo(answer.id, value);
             }}
           >
             <option value="">{topicOf.has(answer.id) ? "Not grouped" : "Move to…"}</option>
@@ -180,10 +205,14 @@ export function TopicWall({
         </div>
       )}
       <Masonry
+        firstWeight={waiting.length > 0 ? weight(waiting.length) : 0}
+        weights={new Map(ordered.map(({ topic, items }) => [topic.id, weight(items.length)]))}
         first={
           waiting.length > 0 && (
             <DropGroup
               label="Not grouped yet"
+              group="waiting"
+              flash={flash === "waiting"}
               canEdit={canEdit}
               className={outside ? "waiting drop-over" : "waiting"}
               onDrop={takeOut}
@@ -200,11 +229,12 @@ export function TopicWall({
           return (
             <DropGroup
               key={topic.id}
+              group={topic.id}
+              flash={flash === topic.id}
               label={topic.name}
               canEdit={canEdit}
               onDrop={(answerId) => {
-                if (topicOf.get(answerId) !== topic.id)
-                  void changes.move(answerId, topic.id).catch(() => {});
+                if (topicOf.get(answerId) !== topic.id) moveTo(answerId, topic.id);
               }}
             >
               <header className="wall-group-head">
@@ -254,12 +284,27 @@ export function TopicWall({
   );
 }
 
-/** Pinterest-style columns that fill the width. Each group keeps its column
- * (group 1 in column 1, 2 in 2, and so on, wrapping), so moving cards never
- * moves groups; Not grouped yet sits on top of the first column (Rui, 2026-12-14). */
-function Masonry({ first, children }: { first: React.ReactNode; children: React.ReactNode[] }) {
+/** Roughly how tall a group is, counted in cards (for balancing columns). */
+const weight = (cards: number) => 0.6 + Math.max(cards, 0.4);
+
+/** Pinterest-style columns that fill the width. A group goes to the shortest
+ * column when it first appears, then keeps that column: moving cards never
+ * moves groups. Columns rebalance only when their number changes (window
+ * width). Not grouped yet sits on top of the first column (Rui, 2026-12-14). */
+function Masonry({
+  first,
+  firstWeight,
+  weights,
+  children,
+}: {
+  first: React.ReactNode;
+  firstWeight: number;
+  weights: Map<string, number>;
+  children: React.ReactElement[];
+}) {
   const box = useRef<HTMLElement>(null);
   const [count, setCount] = useState(1);
+  const placed = useRef({ count: 0, columns: new Map<string, number>() });
   useEffect(() => {
     const element = box.current;
     if (!element) return;
@@ -275,16 +320,27 @@ function Masonry({ first, children }: { first: React.ReactNode; children: React.
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  const columns = Array.from({ length: count }, (_, index) =>
-    children.filter((_, item) => item % count === index),
-  );
+  const memory = placed.current;
+  if (memory.count !== count) memory.columns = new Map();
+  memory.count = count;
+  const keys = children.map((child) => String(child.key));
+  for (const key of memory.columns.keys()) if (!keys.includes(key)) memory.columns.delete(key);
+  const heights = Array.from({ length: count }, (_, index) => (index === 0 ? firstWeight : 0));
+  for (const [key, column] of memory.columns)
+    heights[column] = (heights[column] ?? 0) + (weights.get(key) ?? 1);
+  for (const key of keys) {
+    if (memory.columns.has(key)) continue;
+    const shortest = heights.indexOf(Math.min(...heights));
+    memory.columns.set(key, shortest);
+    heights[shortest] = (heights[shortest] ?? 0) + (weights.get(key) ?? 1);
+  }
   return (
     <section ref={box} className="wall-groups topic-board" aria-label="Groups">
-      {columns.map((column, index) => (
+      {heights.map((_, index) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: columns are positions
         <div key={index} className="topic-column">
           {index === 0 && first}
-          {column}
+          {children.filter((child) => memory.columns.get(String(child.key)) === index)}
         </div>
       ))}
     </section>
@@ -340,12 +396,16 @@ function DropZone({
 
 function DropGroup({
   label,
+  group,
+  flash = false,
   canEdit,
   className = "",
   onDrop,
   children,
 }: {
   label: string;
+  group?: string;
+  flash?: boolean;
   canEdit: boolean;
   className?: string;
   onDrop: (answerId: string) => void;
@@ -354,7 +414,8 @@ function DropGroup({
   const [over, setOver] = useState(false);
   return (
     <section
-      className={`wall-group topic-group ${className} ${over ? "drop-over" : ""}`}
+      className={`wall-group topic-group ${className} ${over ? "drop-over" : ""} ${flash ? "flash" : ""}`}
+      data-group={group}
       aria-label={label}
       onDragOver={(event) => {
         if (!canEdit || !event.dataTransfer.types.includes(dragType)) return;
