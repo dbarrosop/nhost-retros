@@ -147,8 +147,8 @@ importers:
         specifier: 6.3.1
         version: 6.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@nhost/nhost-js':
-        specifier: 4.9.0
-        version: 4.9.0
+        specifier: 4.10.1-ai-sdk.gc0f966aeb0.20261210143342
+        version: 4.10.1-ai-sdk.gc0f966aeb0.20261210143342
       '@tanstack/react-query':
         specifier: 5.105.0
         version: 5.105.0(@types/react@19.3.0)(react@19.3.1)
@@ -373,8 +373,8 @@ packages:
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
 
-  '@nhost/nhost-js@4.9.0':
-    resolution: {integrity: sha512-ycH63wxIUu5pRzCwnBOYfgT7cKjm4a+K7NOEL22j+pibLNFiV/k0/LkSg7BNZ7AfBnJPd89SnzsSvbv8kx0jZQ==}
+  '@nhost/nhost-js@4.10.1-ai-sdk.gc0f966aeb0.20261210143342':
+    resolution: {integrity: sha512-YCzdSY8Rhm/VdhMNMAP85wR2DjrdRIXJ59b49cyjd4uCRhkoK1Pv4HxIL1k34jLTu0JacdrVEbvgKok112i0fA==}
     engines: {node: '>=22'}
 
   '@oxc-project/types@0.156.0':
@@ -1411,6 +1411,9 @@ packages:
   tslib@2.8.1:
     resolution: {integrity: sha512-oJFu94HQb+KVduSUQL7wnpmqnfmLsOA/nAh6b6EH0wCEoK0/mPeXU6c3wKDV83MkOuHPRHtSXKKU99IBazS/2w==}
 
+  tslib@2.9.1:
+    resolution: {integrity: sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA==}
+
   typescript@7.0.2:
     resolution: {integrity: sha512-8FYau96o3NKOhbjKi/qNvG/W5jhzxkbdm5sj9AbZ/5T5sWqn3hJgLfGx27sRKZWTvyzCP8dLRBTf5tBTSRVUNA==}
     engines: {node: '>=16.20.0'}
@@ -1702,9 +1705,9 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.2
       '@jridgewell/sourcemap-codec': 1.6.0
 
-  '@nhost/nhost-js@4.9.0':
+  '@nhost/nhost-js@4.10.1-ai-sdk.gc0f966aeb0.20261210143342':
     dependencies:
-      tslib: 2.8.1
+      tslib: 2.9.1
 
   '@oxc-project/types@0.156.0': {}
 
@@ -2807,6 +2810,8 @@ snapshots:
   trough@2.2.0: {}
 
   tslib@2.8.1: {}
+
+  tslib@2.9.1: {}
 
   typescript@7.0.2:
     optionalDependencies:

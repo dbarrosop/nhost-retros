@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
 import agents from "../../frontend/src/features/ai/agents.json" with { type: "json" };
 import {
-  type InsertAgentSessionResponse,
+  getAgentSessionQuery,
   insertAgentSessionMutation,
-} from "../../frontend/src/vendor/nhost-ai/ai/mutations.ts";
-import { getAgentSessionQuery } from "../../frontend/src/vendor/nhost-ai/ai/queries.ts";
+} from "../../frontend/src/features/ai/sdk-session-queries.fixture.ts";
 import { setFacilitator } from "../scripts/facilitator.ts";
 import { type Actor, actor, cleanupActor, newGroup } from "./lib/auth.ts";
 import { data, gql } from "./lib/retro.ts";
@@ -82,10 +81,9 @@ describe("AI chat on the app's GraphQL endpoint", () => {
           [owner, "user"],
           [manager, "facilitator"],
         ] as const) {
-          const chat = data(
-            await insert(who, role),
-            "insertAiAgentSession",
-          ) as InsertAgentSessionResponse["insertAiAgentSession"];
+          const chat = data(await insert(who, role), "insertAiAgentSession") as {
+            id: string;
+          } | null;
           if (!chat?.id) throw new Error("GraphQL did not return the new chat ID");
           const id = chat.id;
           // Populate history without making any billable AI requests.

@@ -8,6 +8,7 @@ import { Answers } from "../answers/Answers";
 import agents from "./agents.json";
 import { minimalBoardContext } from "./api";
 import { RetroChat } from "./RetroChat";
+import { getAgentSessionQuery, insertAgentSessionMutation } from "./sdk-session-queries.fixture";
 
 const auth = vi.hoisted(() => {
   vi.stubEnv("VITE_NHOST_SUBDOMAIN", "local");
@@ -101,6 +102,7 @@ function setup(
     board?: boolean;
     waitForReply?: Promise<void>;
     waitForTool?: Promise<void>;
+    waitForReviewStreamEnd?: Promise<void>;
     markdown?: string;
     history?: object[];
     native?: "read" | "review" | "restore";
@@ -133,9 +135,19 @@ function setup(
         await settings.waitForReply;
         if (settings.native === "review") {
           const calls = settings.calls ?? nativeCalls;
-          return reply(
+          const events =
             calls.map((call) => jsonEvent("tool_call", call)).join("") +
-              jsonEvent("tool_approval_required", { tool_calls: calls }),
+            jsonEvent("tool_approval_required", { tool_calls: calls });
+          if (!settings.waitForReviewStreamEnd) return reply(events);
+          return new Response(
+            new ReadableStream({
+              async start(controller) {
+                controller.enqueue(new TextEncoder().encode(events));
+                await settings.waitForReviewStreamEnd;
+                controller.close();
+              },
+            }),
+            { headers: { "content-type": "text/event-stream" } },
           );
         }
         const finish =
@@ -265,6 +277,10 @@ function setup(
   return requests;
 }
 
+function normalizedQuery(query: string | undefined) {
+  return query?.replace(/\s+/g, " ").trim();
+}
+
 async function send() {
   const user = userEvent.setup();
   await user.click(await screen.findByRole("button", { name: "Open assistant chat" }));
@@ -378,9 +394,9 @@ describe("retro AI chat", () => {
       },
     });
     expect(call?.message).not.toMatch(/hidden@example|internal-id|private\.test/);
-    expect(
-      requests.find(({ query }) => query?.includes("mutation insertAgentSession"))?.variables,
-    ).toEqual({ object: { agentID: agents.facilitator } });
+    const insert = requests.find(({ query }) => query?.includes("mutation insertAgentSession"));
+    expect(normalizedQuery(insert?.query)).toBe(normalizedQuery(insertAgentSessionMutation));
+    expect(insert?.variables).toEqual({ object: { agentID: agents.facilitator } });
     expect(screen.queryByRole("button", { name: "Use as card draft" })).not.toBeInTheDocument();
   });
 
@@ -399,6 +415,9 @@ describe("retro AI chat", () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Open assistant chat" }));
     await screen.findByText("Earlier reflection");
+    const resume = requests.find(({ query }) => query?.includes("query getAgentSession"));
+    expect(normalizedQuery(resume?.query)).toBe(normalizedQuery(getAgentSessionQuery));
+    expect(resume?.variables).toEqual({ sessionID: chatId });
     expect(screen.queryByText(/Do not render this snapshot/)).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Delete chat" }));
     await user.click(
@@ -486,8 +505,18 @@ describe("retro AI chat", () => {
   });
 
   it("shows native mutation inputs and approves only checked mutations in a mixed batch", async () => {
-    const requests = setup("facilitator", { native: "review" });
+    let finishReviewStream = () => {};
+    const waitForReviewStreamEnd = new Promise<void>((resolve) => {
+      finishReviewStream = resolve;
+    });
+    const requests = setup("facilitator", { native: "review", waitForReviewStreamEnd });
     const user = await send();
+    try {
+      await screen.findByText("GraphQL query");
+      expect(screen.queryByText("Review proposed GraphQL changes")).not.toBeInTheDocument();
+    } finally {
+      finishReviewStream();
+    }
     await screen.findByText("Review proposed GraphQL changes");
     expect(screen.getByText(mutationText)).toBeVisible();
     expect(screen.queryByText("GraphQL mutation")).not.toBeInTheDocument();
@@ -556,33 +585,38 @@ describe("retro AI chat", () => {
     );
   });
 
-  it.each(["review", "restore"] as const)(
-    "denies unsupported mutation inputs in %s",
-    async (native) => {
-      const calls = [
-        {
-          ...nativeCalls[1],
-          id: "invalid",
-          name: "graphql_mutation",
-          requires_approval: true,
-          arguments: JSON.stringify({ query: mutationText, unexpected: true }),
-        },
-      ];
-      if (native === "restore")
-        sessionStorage.setItem("retro-ai:alice:facilitator:retro:question", chatId);
-      const requests = setup("facilitator", { native, calls });
-      if (native === "review") await send();
-      else
-        await userEvent
-          .setup()
-          .click(await screen.findByRole("button", { name: "Open assistant chat" }));
-      await screen.findByText("Reviewed changes.");
-      expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
-      expect(requests.find(({ decisions }) => decisions)?.decisions).toEqual([
-        { tool_call_id: "invalid", approved: false },
-      ]);
-    },
-  );
+  it.each([
+    ["review", JSON.stringify({ query: mutationText, unexpected: true })],
+    ["restore", JSON.stringify({ query: mutationText, unexpected: true })],
+    ["review", `{"query":${JSON.stringify(mutationText)},"variables":{"name":"one","name":"two"}}`],
+    [
+      "restore",
+      `{"query":${JSON.stringify(mutationText)},"variables":{"name":"one","name":"two"}}`,
+    ],
+  ] as const)("denies unsupported or ambiguous mutation inputs in %s", async (native, args) => {
+    const calls = [
+      {
+        ...nativeCalls[1],
+        id: "invalid",
+        name: "graphql_mutation",
+        requires_approval: true,
+        arguments: args,
+      },
+    ];
+    if (native === "restore")
+      sessionStorage.setItem("retro-ai:alice:facilitator:retro:question", chatId);
+    const requests = setup("facilitator", { native, calls });
+    if (native === "review") await send();
+    else
+      await userEvent
+        .setup()
+        .click(await screen.findByRole("button", { name: "Open assistant chat" }));
+    await screen.findByText("Reviewed changes.");
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(requests.find(({ decisions }) => decisions)?.decisions).toEqual([
+      { tool_call_id: "invalid", approved: false },
+    ]);
+  });
 
   it("restores an unanswered native approval and can deny the writes without sending a new message", async () => {
     sessionStorage.setItem("retro-ai:alice:facilitator:retro:question", chatId);
