@@ -6,12 +6,13 @@ import { useAuth } from "../../lib/auth";
 import { readFailed, useRetroQuery } from "../../lib/retro-api";
 import { useFacilitating } from "../../lib/view";
 
+import { RetroChat } from "../ai/RetroChat";
 import { type AnswersResult, addAnswer, answersQuery, type SharedAnswer } from "../answers/api";
 import { useImprovements } from "../improvements/Improvements";
 import type { Question } from "../sessions/api";
 import { ConfirmAction, useChange } from "../sessions/controls";
 import { CardInput } from "./CardInput";
-import { useAutoGroup, useGroupChanges, useTopics } from "./groups";
+import { useGroupChanges, useTopics } from "./groups";
 import { ImprovementsWall } from "./ImprovementsWall";
 import { TopicWall } from "./TopicWall";
 import { WallCard } from "./WallCard";
@@ -179,14 +180,11 @@ function QuestionWall({
   const facilitating = useFacilitating(me?.roles);
   const topics = useTopics(question.id, facilitating);
   const changes = useGroupChanges(question.id);
-  const auto = useAutoGroup(question.id);
   const [chosenView, setView] = useState<"person" | "topic" | null>(null);
   const answers = query.data?.retroAnswers ?? [];
   const hasTopics = facilitating && (topics.data?.retroTopics.length ?? 0) > 0;
   const view = hasTopics ? (chosenView ?? "topic") : "person";
-  const grouped = new Set(topics.data?.retroAnswerTopics.map((row) => row.answerId));
-  const waiting = answers.filter((answer) => !grouped.has(answer.id)).length;
-  // Facilitators group at any time, also after the retro ends.
+  // Facilitators group at any time, also after the retro ends, with the assistant.
   const canGroup = facilitating && query.isSuccess && topics.isSuccess;
   // One group per person, in the order they first wrote; yours always first.
   const groups = new Map<string, Group>();
@@ -235,25 +233,6 @@ function QuestionWall({
                 </button>
               </fieldset>
             )}
-            {canGroup && waiting > 0 && (
-              <button
-                type="button"
-                className="secondary-button group-button"
-                disabled={auto.isPending}
-                onClick={() =>
-                  auto.mutate(undefined, {
-                    onSuccess: () => setView("topic"),
-                  })
-                }
-              >
-                <ActionIcon name="sparkle" />
-                {auto.isPending
-                  ? "Grouping…"
-                  : hasTopics
-                    ? `Group ${waiting} new`
-                    : "Group answers"}
-              </button>
-            )}
             {canGroup && hasTopics && view === "topic" && (
               <ConfirmAction
                 label="Ungroup"
@@ -265,11 +244,6 @@ function QuestionWall({
             )}
           </div>
         </div>
-        {auto.isError && (
-          <p role="alert" className="form-error">
-            {auto.error.message}
-          </p>
-        )}
         {query.isPending && <p role="status">Loading cards…</p>}
         {query.isError && <p role="alert">{readFailed}</p>}
         {query.isSuccess && list.length === 0 && (
@@ -305,7 +279,69 @@ function QuestionWall({
           </div>
         )}
       </div>
-      {!locked && <Composer questionId={question.id} question={question.text} />}
+      <WallInput
+        question={question}
+        locked={locked}
+        ended={ended}
+        facilitating={facilitating}
+        failed={query.isError}
+      />
+    </>
+  );
+}
+
+/** The card input plus the assistant: Facilitation for facilitators, Reflection
+ * for everyone else, whose suggestion can fill the input. */
+export function WallInput({
+  question,
+  locked,
+  ended,
+  facilitating,
+  failed,
+}: {
+  question: Pick<Question, "id" | "sessionId" | "text">;
+  locked: boolean;
+  ended: boolean;
+  facilitating: boolean;
+  failed: boolean;
+}) {
+  // The version remounts the input with the assistant's suggestion.
+  const [suggestion, setSuggestion] = useState({ text: "", version: 0 });
+  const [typing, setTyping] = useState(false);
+  return (
+    <>
+      {!locked && (
+        <Composer
+          key={suggestion.version}
+          questionId={question.id}
+          question={question.text}
+          initial={suggestion.text}
+          onTextChange={(text) => setTyping(!!text.trim())}
+        />
+      )}
+      {facilitating ? (
+        <RetroChat
+          appRole="facilitator"
+          sessionId={question.sessionId}
+          questionId={question.id}
+          disabled={failed}
+        />
+      ) : (
+        !ended && (
+          <RetroChat
+            appRole="user"
+            sessionId={question.sessionId}
+            questionId={question.id}
+            disabled={locked}
+            draftBlocked={typing}
+            onDraft={(text) => {
+              if (typing || locked) return;
+              setSuggestion(({ version }) => ({ text, version: version + 1 }));
+              setTyping(true);
+            }}
+          />
+        )
+      )}
     </>
   );
 }
@@ -329,7 +365,17 @@ function PersonGroup({ group, mine, locked }: { group: Group; mine: boolean; loc
 }
 
 /** The chat-style input at the bottom: type, press Enter, your card appears. */
-function Composer({ questionId, question }: { questionId: string; question: string }) {
+export function Composer({
+  questionId,
+  question,
+  initial = "",
+  onTextChange,
+}: {
+  questionId: string;
+  question: string;
+  initial?: string;
+  onTextChange?: (text: string) => void;
+}) {
   const change = useChange("user");
   return (
     <div className="wall-composer">
@@ -338,8 +384,10 @@ function Composer({ questionId, question }: { questionId: string; question: stri
         // The question itself, as a prompt: "What went well…"
         placeholder={`${question.trim().replace(/[?.!:…\s]+$/, "")}…`}
         submit="Add card"
+        initial={initial}
         autoFocus
         big
+        onTextChange={onTextChange}
         onSend={(text) =>
           change.mutateAsync({
             query: addAnswer,

@@ -10,6 +10,11 @@ const paths = {
   check: "m4 10.5 4 4 8-9",
   sparkle:
     "M9 2.5 10.6 7 15 8.5l-4.4 1.6L9 14.5l-1.6-4.4L3 8.5 7.4 7ZM15 13l.7 1.8 1.8.7-1.8.7L15 18l-.7-1.8-1.8-.7 1.8-.7Z",
+  chat: "M5 4h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H8l-5 3V6a2 2 0 0 1 2-2ZM7 8h6m-6 3h4",
+  expand: "M7 3H3v4m10-4h4v4M3 13v4h4m10-4v4h-4",
+  restore: "M3 7h4V3m10 4h-4V3M3 13h4v4m10-4h-4v4",
+  minimize: "M4 10h12",
+  send: "m10 16 0-12m-5 5 5-5 5 5",
 };
 export type ActionIconName = keyof typeof paths;
 

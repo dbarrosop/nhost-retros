@@ -25,6 +25,11 @@ if [ -z "${VITE_NHOST_SUBDOMAIN:-}" ] || [ "${VITE_NHOST_SUBDOMAIN:-}" = local ]
   esac
 fi
 
+case "${VITE_RETRO_AI_URL:-}" in
+  https://?*/v1|https://?*/v1/) ;;
+  *) fail 'Export VITE_RETRO_AI_URL with the deployed HTTPS AI service URL (ending in /v1).' ;;
+esac
+
 command -v "$WRANGLER" >/dev/null 2>&1 || fail 'Wrangler is missing; run this target inside nix develop.'
 pnpm --filter @retro/frontend build
 "$WRANGLER" deploy --config frontend/wrangler.toml \

@@ -1,7 +1,7 @@
 # Retro
 
 A calm retrospective workspace for your team. Built with React, TypeScript,
-TanStack Router and TanStack Query, backed by Nhost Auth and GraphQL.
+TanStack Router and TanStack Query, backed by Nhost Auth, GraphQL and AI.
 
 ## Current slice
 
@@ -44,7 +44,7 @@ If pnpm is not installed, enable Corepack with `corepack enable` first.
 
 ```sh
 pnpm install --frozen-lockfile
-# Choose the backend preparation path below before starting the frontend.
+# Prepare the backend and required AI service below, then:
 pnpm dev
 ```
 
@@ -58,14 +58,12 @@ The isolated E2E runner always sets `HOST=localhost`.
 
 Choose the backend path before setup:
 
-- **Fresh Nhost stack:** `nhost up` with this checkout already applies the app
-  migrations/metadata. Skip `local:apply`; proceed to `pnpm dev` and onboarding.
-  If run anyway, its “CLI-applied local migration lacks a verified checksum”
-  refusal is expected and harmless: nothing needs adoption or reconciliation
-  solely because this helper has never run.
-- **Existing pre-migration stack:** run `pnpm local:apply` before `pnpm dev` to
-  add the app without resetting developer data. Do not restart it with `nhost up`
-  first.
+- **Fresh Nhost stack:** Follow [AI service setup](#ai-service-setup) and run
+  `./env.sh up`. It applies app migrations and metadata and starts AI. Skip
+  `local:apply`; its “CLI-applied local migration lacks a verified checksum”
+  refusal is expected on CLI-managed stacks.
+- **Existing stack:** Follow [AI service setup](#ai-service-setup) and rerun
+  `./env.sh up`. It applies pending migrations without resetting volumes.
 
 `pnpm local:apply` prepares that existing developer backend, not the test
 stack. It preserves data, takes restricted backups, records migration checksums,
@@ -101,10 +99,10 @@ started by setup.
 - Nine questions, 72 responses,
   19 topics and 54 assignments; 18 cards remain ungrouped.
 
-Nhost applies seeds on the first local startup. For an existing stack, add
-`--apply-seeds` to your usual `nhost up` command, retaining its existing
-root/project/subdomain/port flags. This applies pending migrations first; do not
-reset volumes. Use this seed only for local development, never production.
+Nhost applies seeds on the first local startup. For an existing stack, run
+`NHOST_APPLY_SEEDS=true ./env.sh up` with the same project and port settings.
+This applies pending migrations first; do not reset volumes. Use this seed only
+for local development, never production.
 
 Sign in with a seeded email and retrieve its OTP from your local Mailhog. No
 shared password is configured. The facilitator can switch to **Facilitator
@@ -118,6 +116,94 @@ enrolled in that session; otherwise they are skipped without restoring membershi
 An account-ID/email collision aborts the seed rather than granting a role to the
 wrong person. Tests run it inside rolled-back disposable transactions; they do
 not populate or reset the developer database.
+
+### AI service setup
+
+[The AI Run config](backend/run-ai.toml) uses `nhost/ai:0.1.0` and sends
+agent requests to the EU Central staging AI gateway. Add these entries to
+your ignored `backend/.secrets`:
+
+```dotenv
+NHOST_STAGING_AIGW_KEY='...'
+NHOST_STAGING_APP_ID='...'
+POSTGRES_CONNECTION='postgres://postgres@postgres-service:5432/local?sslmode=disable'
+```
+
+Use a staging organization API key scoped to `ai_gateway` and the UUID of a
+staging Nhost project in that organization, not its subdomain or a local app ID.
+The database URL shown is only for the local Compose network, where Postgres
+allows connections without a password. Keep the existing Nhost project secrets;
+[`backend/.secrets.example`](backend/.secrets.example) lists the required names.
+
+From the repository root, run `nix develop` to use the pinned Nhost CLI, then:
+
+```sh
+./env.sh up    # Start the backend with the AI Run service.
+./env.sh down  # Stop the backend without deleting volumes.
+# Disposable local stack only: ./env.sh down --volumes removes its data volumes.
+```
+
+The default local subdomain is `local`. For a custom development host, set
+`NHOST_LOCAL_SUBDOMAIN` and use the same subdomain in `VITE_NHOST_SUBDOMAIN`;
+keep any explicit Auth redirect URLs consistent.
+
+`./env.sh up` runs only `nhost up`. The CLI waits for Postgres, Hasura, Auth,
+and Storage, then starts AI. Once AI is healthy, standard Nhost migrations add
+the agents and checked-in Hasura metadata applies the chat permissions. There
+is no separate installer. When upgrading AI, keep the checked-in `ai_*.yaml`
+metadata in sync with the service's tracked schema.
+
+The Run configuration publishes port 8090. The browser streams directly from
+`http://localhost:8090/v1` with the signed-in user's credentials. Chat sessions
+and history use the app's normal GraphQL endpoint. No frontend overrides are
+needed for the default stack. Keep the published port on a trusted development
+network. If the browser runs on another machine, set `VITE_RETRO_AI_URL` to a
+browser-reachable AI base URL ending in `/v1`.
+
+- **Participants:** Open the Reflection assistant on an active question to
+  draft a card. You can copy a suggestion to the editor or ask the assistant
+  to propose saving it.
+- **Facilitators:** Open the Facilitation assistant on a question board for
+  themes, grouping, or follow-ups. The app supplies a bounded initial board
+  snapshot. Specify the owner when asking to create a follow-up.
+
+Both agents use the AI service's native GraphQL tools. Queries run without
+confirmation and can read anything the signed-in role is allowed to see, not
+just the current question. Tool results may be shared with the AI gateway.
+For mutations, the chat shows the GraphQL document and variables. Select the
+mutations you want to run and confirm, or deny them all. Hasura checks the
+same role permissions when the service executes a tool. There is no agent
+operation allowlist in the pinned AI service.
+
+Open the assistant from the chat bubble in the bottom-right corner. You can
+expand the window or minimize it without losing a draft or interrupting a reply.
+Assistant replies render Markdown. Expand a tool entry to see its details and
+response as plain text. Queries appear without a prompt, and mutations appear in
+the tool list after review. Chats are saved in the project database and can be
+reopened in the same browser tab or deleted from the chat. An unresolved approval
+can also be reopened.
+Use a development stack and test data: sends go to staging and can incur usage
+charges. Card excerpts and tool results can contain sensitive text.
+
+If setup fails, inspect `(cd backend && nhost dev compose logs run-ai)`.
+Startup does not reset or force an existing dirty migration. For a disposable
+stack, run `./env.sh down --volumes` and then `./env.sh up`; this deletes local
+data. If the data matters, back it up and inspect the failed migration instead.
+
+The [agent migration](backend/nhost/migrations/default/20261208000000_retro_agents/up.sql)
+configures both agents to use DeepSeek through the `nhost` provider. Add a new
+standard migration to change their model or prompts. Keep the agent UUIDs stable
+so existing chats remain attached. The staging gateway supports these aliases:
+
+| Model ID | Input |
+| --- | --- |
+| `deepseek-ai/deepseek-v4.1-flash-1017` | Text, image |
+| `zai-org/glm-5.3` | Text |
+| `google/gemma-4-26b-a4b-it` | Text, image |
+| `qwen/qwen3.8-27b` | Text, image |
+
+This configuration is for agents. Auto-embeddings require their own OpenAI
+credentials and are not configured here.
 
 ### Public configuration
 
@@ -176,6 +262,7 @@ wrangler login  # Or securely export CLOUDFLARE_API_TOKEN for automation.
 export CLOUDFLARE_ACCOUNT_ID='<production Cloudflare account ID>'
 export VITE_NHOST_SUBDOMAIN='<cloud Nhost project subdomain>'
 export VITE_NHOST_REGION='<cloud Nhost project region>'
+export VITE_RETRO_AI_URL='https://<deployed AI hostname>/v1'
 make deploy-frontend WRANGLER_DEPLOY_ARGS=--dry-run  # Build/package only; no upload.
 make deploy-frontend
 ```
@@ -212,11 +299,13 @@ builds and preview remain unchanged.
 through `index.html`. Unmatched non-navigation requests, such as missing JS/CSS,
 return 404 through the minimal Worker fallback. Fingerprinted `/assets/*` files
 cache immutably; HTML uses Cloudflare's default revalidation policy. Configure the
-production Nhost client URL/redirect allowlist and exact Auth/GraphQL CORS origins
-for `https://retros.nhost.app` (or your override) before onboarding.
+production Nhost client URL/redirect allowlist and exact Auth, GraphQL, and AI
+CORS origins for `https://retros.nhost.app` (or your override) before onboarding.
 
 This target publishes only the frontend: it does not migrate/configure a production
-backend, seed accounts, grant facilitators, or provision SMTP. Follow the
+backend, seed accounts, grant facilitators, or provision SMTP. Make sure the
+AI service is healthy before applying the standard backend migrations and
+metadata, and before publishing the frontend. Follow the
 [production checklist](docs/operations.md#production-checklist-frontend-deployment-available)
 for backend-first rollout and smoke checks. Do not deploy the local backend config
 or demo seed to production.

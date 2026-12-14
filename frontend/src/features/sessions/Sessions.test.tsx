@@ -31,6 +31,9 @@ const reflectionQuestions: [Question, Question, Question] = [
     createdAt: "2026-10-03T00:00:00Z",
   },
 ];
+// Groups the assistant already saved (David's Facilitation assistant groups now).
+let assistantGroups = false;
+
 function setup(
   facilitator: boolean,
   path: string,
@@ -95,10 +98,15 @@ function setup(
     ]);
   const roles: string[] = [];
   const requests: { query: string; variables: Record<string, string> }[] = [];
-  let topics: {
+  const topics: {
     retroTopics: { id: string; name: string }[];
     retroAnswerTopics: { answerId: string; topicId: string }[];
-  } = { retroTopics: [], retroAnswerTopics: [] };
+  } = assistantGroups
+    ? {
+        retroTopics: [{ id: "topic-1", name: "Wins" }],
+        retroAnswerTopics: [{ answerId: "answer", topicId: "topic-1" }],
+      }
+    : { retroTopics: [], retroAnswerTopics: [] };
   vi.stubGlobal(
     "fetch",
     vi.fn(async (_url, options: RequestInit) => {
@@ -106,18 +114,6 @@ function setup(
       // The ids-only team lookup for avatar colors is left out of the role count.
       if (!String(body.query).includes("query Team"))
         roles.push((options.headers as Record<string, string>)["x-hasura-role"] ?? "");
-      // The AI grouping function: puts every answer of the question in one group.
-      if (String(_url).endsWith("/group-answers")) {
-        requests.push({ query: "group-answers", variables: body });
-        topics = {
-          retroTopics: [{ id: "topic-1", name: "Wins" }],
-          retroAnswerTopics: (answers.get(body.questionId) ?? []).map((answer) => ({
-            answerId: answer.id,
-            topicId: "topic-1",
-          })),
-        };
-        return Response.json({ grouped: 1 });
-      }
       // Avatar colors read the team once; not part of what these tests count.
       if (body.query.includes("query Team"))
         return Response.json({ data: { retroTeam: [{ id: "test" }, { id: "bob" }] } });
@@ -318,6 +314,7 @@ function setup(
   };
 }
 afterEach(() => {
+  assistantGroups = false;
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -980,7 +977,8 @@ describe("wall board", () => {
     app.queries.clear();
   });
 
-  it("lets facilitators group answers with AI and switch between person and topic", async () => {
+  it("shows the assistant's groups to facilitators and switches between person and topic", async () => {
+    assistantGroups = true;
     const app = setup(
       true,
       `/sessions/${sessionId}`,
@@ -992,13 +990,9 @@ describe("wall board", () => {
       "facilitator",
     );
     const user = userEvent.setup();
-    await screen.findByRole("region", { name: "Your cards" });
-    await user.click(await screen.findByRole("button", { name: "Group answers" }));
+    expect(screen.queryByRole("button", { name: "Group answers" })).toBeNull();
     const group = await screen.findByRole("region", { name: "Wins" });
     expect(within(group).getByText("A saved card")).toBeVisible();
-    expect(app.requests.filter((r) => r.query === "group-answers").map((r) => r.variables)).toEqual(
-      [{ questionId }],
-    );
     expect(within(group).getByRole("combobox", { name: "Move to group" })).toHaveValue("topic-1");
     // A group's title goes to the improvements in one click.
     await user.click(within(group).getByRole("button", { name: "Add to improvements" }));

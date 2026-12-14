@@ -1,0 +1,55 @@
+name = 'ai'
+command = ['serve']
+
+[image]
+image = 'nhost/ai:0.1.0'
+
+[[environment]]
+name = 'AGENT_PROVIDERS'
+value = '''
+[
+  {
+    "name": "nhost",
+    "type": "openai_chat_completions",
+    "configuration": {
+      "base_url": "https://aigw.eu-central-1.staging.nhost.run/v1",
+      "headers": {
+        "Authorization": "Bearer {{ secrets.NHOST_STAGING_AIGW_KEY }}",
+        "X-Nhost-App-Id": "{{ secrets.NHOST_STAGING_APP_ID }}"
+      }
+    }
+  }
+]
+'''
+
+[[environment]]
+name = 'NHOST_GRAPHQL_URL'
+value = 'http://hasura-service:8080/v1/graphql'
+
+[[environment]]
+name = 'HASURA_GRAPHQL_ADMIN_SECRET'
+value = '{{ secrets.HASURA_GRAPHQL_ADMIN_SECRET }}'
+
+[[environment]]
+name = 'POSTGRES_CONNECTION'
+value = '{{ secrets.POSTGRES_CONNECTION }}'
+
+[[environment]]
+name = 'AI_BASE_URL'
+value = 'http://run-ai:8090'
+
+[[environment]]
+name = 'AI_WEBHOOK_SECRET'
+value = '{{ secrets.NHOST_WEBHOOK_SECRET }}'
+
+[[ports]]
+type = 'http'
+port = 8090
+publish = true
+
+[resources]
+replicas = 1
+
+[resources.compute]
+cpu = 125
+memory = 256

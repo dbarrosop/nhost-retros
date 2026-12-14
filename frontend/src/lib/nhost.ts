@@ -14,9 +14,12 @@ export function publicEndpoint(value: string | undefined) {
   return url.href.replace(/\/$/, "");
 }
 
+export const nhostSubdomain = import.meta.env.VITE_NHOST_SUBDOMAIN || "local";
+export const nhostRegion = import.meta.env.VITE_NHOST_REGION || "local";
+
 export const nhost = createNhostClient({
-  subdomain: import.meta.env.VITE_NHOST_SUBDOMAIN || "local",
-  region: import.meta.env.VITE_NHOST_REGION || "local",
+  subdomain: nhostSubdomain,
+  region: nhostRegion,
   // Optional overrides support custom domains and the isolated dual-engine tests.
   authUrl: publicEndpoint(import.meta.env.VITE_NHOST_AUTH_URL),
   graphqlUrl: publicEndpoint(import.meta.env.VITE_NHOST_GRAPHQL_URL),

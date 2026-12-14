@@ -1,0 +1,38 @@
+table:
+  name: agents
+  schema: ai
+configuration:
+  column_config:
+    id:
+      custom_name: id
+    created_at:
+      custom_name: createdAt
+    updated_at:
+      custom_name: updatedAt
+    user_id:
+      custom_name: userID
+    name:
+      custom_name: name
+    description:
+      custom_name: description
+    instructions:
+      custom_name: instructions
+    provider:
+      custom_name: provider
+    model:
+      custom_name: model
+    tools_config:
+      custom_name: toolsConfig
+  custom_name: aiAgents
+  custom_root_fields:
+    select: aiAgents
+    select_by_pk: aiAgent
+    select_aggregate: aiAgentAggregate
+    select_stream: aiAgentStream
+    insert: insertAiAgents
+    insert_one: insertAiAgent
+    update: updateAiAgents
+    update_by_pk: updateAiAgent
+    update_many: updateManyAiAgents
+    delete: deleteAiAgents
+    delete_by_pk: deleteAiAgent

@@ -12,6 +12,7 @@ export function CardInput({
   big = false,
   onSend,
   onCancel,
+  onTextChange,
 }: {
   label: string;
   initial?: string;
@@ -21,6 +22,8 @@ export function CardInput({
   big?: boolean;
   onSend: (text: string) => Promise<unknown>;
   onCancel?: () => void;
+  /** Tells the parent whether there is unsent text. */
+  onTextChange?: (text: string) => void;
 }) {
   const [text, setText] = useState(initial);
   const [sending, setSending] = useState(false);
@@ -40,6 +43,7 @@ export function CardInput({
     try {
       await onSend(value);
       setText("");
+      onTextChange?.("");
     } catch {
       setFailed(true);
     } finally {
@@ -64,7 +68,10 @@ export function CardInput({
         maxLength={maximum}
         // biome-ignore lint/a11y/noAutofocus: the input is the point of this screen.
         autoFocus={autoFocus}
-        onChange={(event) => setText(event.target.value)}
+        onChange={(event) => {
+          setText(event.target.value);
+          onTextChange?.(event.target.value);
+        }}
         onKeyDown={(event) => {
           if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
             event.preventDefault();

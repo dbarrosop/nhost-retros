@@ -42,6 +42,7 @@ function deploy(env: Record<string, string> = {}, args: string[] = []) {
       PATH: `${cwd}/bin:${process.env.PATH}`,
       VITE_NHOST_SUBDOMAIN: "cloud-project",
       VITE_NHOST_REGION: "eu-central-1",
+      VITE_RETRO_AI_URL: "https://ai.example.com/v1",
       ...env,
     },
   });
@@ -114,6 +115,17 @@ describe("frontend deployment target", () => {
     expect(result.build).toEqual([]);
     expect(result.wrangler).toEqual([]);
   });
+
+  it.each(["", "http://localhost:8090/v1", "https://ai.example.com"])(
+    "requires a deployed HTTPS AI base URL before building, rejecting %j",
+    (url) => {
+      const result = deploy({ VITE_RETRO_AI_URL: url });
+      expect(result.status).not.toBe(0);
+      expect(result.stderr).toContain("VITE_RETRO_AI_URL");
+      expect(result.build).toEqual([]);
+      expect(result.wrangler).toEqual([]);
+    },
+  );
 
   it("accepts a complete pair of custom HTTPS backend endpoints", () => {
     const result = deploy({

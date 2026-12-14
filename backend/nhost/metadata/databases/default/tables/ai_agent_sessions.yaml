@@ -1,0 +1,183 @@
+table:
+  name: agent_sessions
+  schema: ai
+configuration:
+  column_config:
+    id:
+      custom_name: id
+    created_at:
+      custom_name: createdAt
+    updated_at:
+      custom_name: updatedAt
+    agent_id:
+      custom_name: agentID
+    user_id:
+      custom_name: userID
+  custom_name: aiAgentSessions
+  custom_root_fields:
+    select: aiAgentSessions
+    select_by_pk: aiAgentSession
+    select_aggregate: aiAgentSessionAggregate
+    select_stream: aiAgentSessionStream
+    insert: insertAiAgentSessions
+    insert_one: insertAiAgentSession
+    update: updateAiAgentSessions
+    update_by_pk: updateAiAgentSession
+    update_many: updateManyAiAgentSessions
+    delete: deleteAiAgentSessions
+    delete_by_pk: deleteAiAgentSession
+object_relationships:
+  - name: agent
+    using:
+      foreign_key_constraint_on: agent_id
+  - name: user
+    using:
+      foreign_key_constraint_on: user_id
+array_relationships:
+  - name: agentMessages
+    using:
+      foreign_key_constraint_on:
+        column: session_id
+        table:
+          name: agent_messages
+          schema: ai
+select_permissions:
+  - role: user
+    permission:
+      columns:
+        - id
+        - agent_id
+        - user_id
+        - created_at
+        - updated_at
+      filter:
+        _and:
+          - user_id:
+              _eq: X-Hasura-User-Id
+          - agent_id:
+              _eq: 9545e0c3-2b54-4fdc-b917-b1152db1783f
+          - _exists:
+              _table:
+                schema: public
+                name: retro_eligible_users
+              _where:
+                id:
+                  _eq: X-Hasura-User-Id
+          - _exists:
+              _table:
+                schema: public
+                name: retro_session_participants
+              _where:
+                user_id:
+                  _eq: X-Hasura-User-Id
+  - role: facilitator
+    permission:
+      columns:
+        - id
+        - agent_id
+        - user_id
+        - created_at
+        - updated_at
+      filter:
+        _and:
+          - user_id:
+              _eq: X-Hasura-User-Id
+          - agent_id:
+              _eq: a03e696b-672e-47ff-9931-ca5dac0ba588
+          - _exists:
+              _table:
+                schema: public
+                name: retro_eligible_users
+              _where:
+                id:
+                  _eq: X-Hasura-User-Id
+                is_facilitator:
+                  _eq: true
+insert_permissions:
+  - role: user
+    permission:
+      columns:
+        - agent_id
+      set:
+        user_id: X-Hasura-User-Id
+      check:
+        _and:
+          - user_id:
+              _eq: X-Hasura-User-Id
+          - agent_id:
+              _eq: 9545e0c3-2b54-4fdc-b917-b1152db1783f
+          - _exists:
+              _table:
+                schema: public
+                name: retro_eligible_users
+              _where:
+                id:
+                  _eq: X-Hasura-User-Id
+          - _exists:
+              _table:
+                schema: public
+                name: retro_session_participants
+              _where:
+                user_id:
+                  _eq: X-Hasura-User-Id
+  - role: facilitator
+    permission:
+      columns:
+        - agent_id
+      set:
+        user_id: X-Hasura-User-Id
+      check:
+        _and:
+          - user_id:
+              _eq: X-Hasura-User-Id
+          - agent_id:
+              _eq: a03e696b-672e-47ff-9931-ca5dac0ba588
+          - _exists:
+              _table:
+                schema: public
+                name: retro_eligible_users
+              _where:
+                id:
+                  _eq: X-Hasura-User-Id
+                is_facilitator:
+                  _eq: true
+delete_permissions:
+  - role: user
+    permission:
+      filter:
+        _and:
+          - user_id:
+              _eq: X-Hasura-User-Id
+          - agent_id:
+              _eq: 9545e0c3-2b54-4fdc-b917-b1152db1783f
+          - _exists:
+              _table:
+                schema: public
+                name: retro_eligible_users
+              _where:
+                id:
+                  _eq: X-Hasura-User-Id
+          - _exists:
+              _table:
+                schema: public
+                name: retro_session_participants
+              _where:
+                user_id:
+                  _eq: X-Hasura-User-Id
+  - role: facilitator
+    permission:
+      filter:
+        _and:
+          - user_id:
+              _eq: X-Hasura-User-Id
+          - agent_id:
+              _eq: a03e696b-672e-47ff-9931-ca5dac0ba588
+          - _exists:
+              _table:
+                schema: public
+                name: retro_eligible_users
+              _where:
+                id:
+                  _eq: X-Hasura-User-Id
+                is_facilitator:
+                  _eq: true
