@@ -3,5 +3,8 @@ packages:
   - backend/tests
 
 # backend/functions is an unused, independent scaffold, not an app workspace.
+
+# The pinned AI SDK preview was installed before it met the release-age policy.
+# Remove once the version qualifies; revisit when updating the pin.
 minimumReleaseAgeExclude:
   - '@nhost/nhost-js@4.10.1-ai-sdk.gc0f966aeb0.20261210143342'
