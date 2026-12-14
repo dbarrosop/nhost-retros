@@ -461,6 +461,15 @@ export function RetroChat({
     }, "The assistant couldn’t finish. Check your connection and reopen the chat to review any pending changes.");
   }
 
+  const empty = lines.length === 0 && !hasChat;
+  // One quiet line: what leaves this computer, and that changes need approval.
+  const dataNote = (
+    <p className="retro-chat-privacy" id={`${id}-privacy`}>
+      {role === "user"
+        ? "Your question and what you type are shared with Nhost AI."
+        : "Card text is shared with Nhost AI. Changes need your approval."}
+    </p>
+  );
   return (
     <>
       <button
@@ -546,15 +555,8 @@ export function RetroChat({
             followLatest.current = area.scrollHeight - area.scrollTop - area.clientHeight <= 48;
           }}
         >
-          <p className="retro-chat-privacy" id={`${id}-privacy`}>
-            {role === "user"
-              ? "Sending shares this question and what you type with the AI gateway, not other participants."
-              : "Sending shares excerpts from this question’s cards, theme names and follow-up actions with the AI gateway."}{" "}
-            The assistant can also read data your current role can access; tool results may be
-            shared with the AI gateway. GraphQL changes require your approval. Chats are stored by
-            this project.
-          </p>
-          {lines.length === 0 && !hasChat && (
+          {!empty && dataNote}
+          {empty && (
             <div className="retro-chat-empty">
               <h3>How can I help?</h3>
               <p>
@@ -562,6 +564,7 @@ export function RetroChat({
                   ? "Explore an idea or draft a reflection card."
                   : "Find themes, group cards or draft follow-up actions."}
               </p>
+              {dataNote}
               <fieldset className="retro-chat-prompts" aria-label="Suggested prompts">
                 {prompts[role].map((prompt) => (
                   <button
