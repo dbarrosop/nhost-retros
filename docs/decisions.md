@@ -699,21 +699,19 @@ The per-question reflection board (grouping cards into themes, follow-ups,
 live cursors) is deleted from the app along with its routes. The database
 tables for themes and follow-ups and the live room worker are untouched.
 
-## AI grouping (Rui, 2026-12-09)
+## Grouping is done by David's Facilitation assistant (Rui, 2026-12-14)
 
-- Facilitators only: in the Facilitator view each question has "Group answers".
-  Participants keep the board by person and never see groups during the retro.
-- The server function `backend/functions/group-answers.ts` asks Claude to sort the
-  ungrouped answers, reusing existing groups. It reads and writes with the
-  facilitator's own token, so the server's rules decide access; the only secret
-  is `ANTHROPIC_API_KEY`. Locally, `RETRO_AI_FAKE=1` is a demo stand-in until a
-  key is set: theme rules give answers proper titles (Too many meetings, Quick
-  code reviews...), biggest groups first. Groups show biggest first, Other last.
-- After grouping, new answers wait in "Not grouped yet"; "Group N new" sorts only
-  those and keeps every manual move. Single answers move by drag and drop or the
-  card's "Move to group" menu; dropping on the dashed area starts a new group.
+- Facilitators group a question's answers through the Facilitation assistant
+  (the chat button at the bottom right). It suggests themes and moves cards, and
+  each change is saved only after the facilitator approves it. Participants keep
+  the board by person and never see groups during the retro.
+- Our own grouping function (Claude key plus fake demo themes) and its "Group
+  answers" button were removed; the fake themes were demo content.
+- New answers wait in "Not grouped yet". Single answers move by drag and drop or
+  the card's "Move to group" menu; dropping on the dashed area starts a new group.
 - "By person / By topic" switches the view; "Ungroup" removes all groups.
 - The bottom input shows the question as its prompt ("What went well…").
+- Participants get the Reflection assistant; "Use as card draft" fills the input.
 
 ## Improvements are a plain to-do list (Rui, 2026-12-09)
 

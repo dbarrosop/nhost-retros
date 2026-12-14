@@ -1,13 +1,4 @@
 [global]
-# Claude key for AI grouping (functions/group-answers.ts). RETRO_AI_FAKE=1 uses a
-# simple local stand-in when no key is set, for development only.
-[[global.environment]]
-name = 'ANTHROPIC_API_KEY'
-value = '{{ secrets.ANTHROPIC_API_KEY }}'
-
-[[global.environment]]
-name = 'RETRO_AI_FAKE'
-value = '{{ secrets.RETRO_AI_FAKE }}'
 
 [[global.environment]]
 name = 'AI_WEBHOOK_SECRET'
