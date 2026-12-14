@@ -1023,13 +1023,15 @@ describe("wall board", () => {
     const outside = screen.getByRole("heading", { name: "What helped?" });
     fireEvent.dragStart(within(group).getByText("A saved card"), { dataTransfer });
     fireEvent.dragOver(outside, { dataTransfer });
-    expect(await screen.findByText("Drop to take it out of its group")).toBeInTheDocument();
+    // The pinned zones show while dragging; Not grouped lights up off a group.
+    expect(await screen.findByText("New group")).toBeInTheDocument();
+    expect(screen.getByText("Not grouped", { selector: ".drop-zone" })).toHaveClass("drop-over");
     // No "drag ended" signal: the drop alone clears the hint.
     fireEvent.drop(outside, { dataTransfer });
     await waitFor(() =>
       expect(app.requests.some((r) => r.query.includes("mutation TakeOut"))).toBe(true),
     );
-    expect(screen.queryByText("Drop to take it out of its group")).toBeNull();
+    expect(screen.queryByText("Not grouped", { selector: ".drop-zone" })).toBeNull();
     app.requests.length = 0;
     // Taking a card out of its group sends it back to Not grouped yet.
     await user.selectOptions(

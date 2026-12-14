@@ -2276,8 +2276,7 @@ fieldset.view-switch {
     border-color 0.15s,
     background-color 0.15s;
 }
-.topic-group.waiting,
-.topic-group.topic-new {
+.topic-group.waiting {
   position: relative;
   border-color: transparent;
 }
@@ -2355,22 +2354,11 @@ fieldset.view-switch {
   color: hsl(var(--foreground));
   font: inherit;
 }
-.topic-empty,
-.topic-new-hint {
+.topic-empty {
   margin: 0;
   padding: 0.75rem 0.25rem;
   color: hsl(var(--muted-foreground));
   font-size: 0.85rem;
-}
-.topic-new {
-  background: transparent;
-}
-.topic-new-hint {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  text-align: center;
 }
 .card-move {
   max-width: 9rem;
@@ -2947,22 +2935,6 @@ fieldset.view-switch {
 .wall-groups.topic-board > .wall-group {
   margin-bottom: 0;
 }
-/* Shown while a grouped card is over a spot outside every group. */
-.drop-out-hint {
-  position: fixed;
-  bottom: 7rem;
-  left: 50%;
-  z-index: 30;
-  padding: 0.5rem 0.9rem;
-  border: 1px solid hsl(var(--primary) / 0.6);
-  border-radius: 999px;
-  background: hsl(var(--paper));
-  box-shadow: var(--shadow-overlay);
-  color: hsl(var(--foreground));
-  font-size: 0.85rem;
-  pointer-events: none;
-  transform: translateX(-50%);
-}
 .todo-row[hidden] {
   display: none;
 }
@@ -3024,4 +2996,50 @@ dialog > .action-row {
 .retro-chat-followups li {
   padding: 0.45rem 0.6rem;
   font-size: 0.85rem;
+}
+/* While a card is dragged: New group and Not grouped, pinned above the input
+ * bar so they're always in the same place (Rui, 2026-12-14). */
+.drop-zones {
+  position: fixed;
+  bottom: 7rem;
+  left: 50%;
+  z-index: 30;
+  display: flex;
+  gap: 0.75rem;
+  transform: translateX(-50%);
+  animation: drop-zones-in 0.15s ease-out;
+}
+.drop-zone {
+  display: grid;
+  place-items: center;
+  min-width: 12rem;
+  height: 3.5rem;
+  padding: 0 1.25rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: 12px;
+  background: hsl(var(--paper));
+  box-shadow: var(--shadow-overlay);
+  color: hsl(var(--muted-foreground));
+  font-size: 0.9rem;
+  font-weight: 500;
+  transition:
+    border-color 120ms,
+    background-color 120ms,
+    color 120ms;
+}
+.drop-zone.drop-over {
+  border-color: hsl(var(--primary));
+  background: hsl(var(--primary) / 0.15);
+  color: hsl(var(--foreground));
+}
+@keyframes drop-zones-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .drop-zones {
+    animation: none;
+  }
 }

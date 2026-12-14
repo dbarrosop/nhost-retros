@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ActionIcon, IconButton } from "../../components/IconButton";
+import { IconButton } from "../../components/IconButton";
 import { flyToImprovements } from "../../lib/fly";
 import { useRetroApi } from "../../lib/retro-api";
 import type { SharedAnswer } from "../answers/api";
@@ -45,9 +45,11 @@ export function TopicWall({
   const takeOut = (answerId: string) => {
     if (topicOf.has(answerId)) void changes.takeOut(answerId).catch(() => {});
   };
-  // A grouped card dropped anywhere that isn't a group (margins, title, the
-  // input bar) leaves its group, with a hint while it's over such a spot.
+  // While a card is dragged, two drop zones are pinned above the input bar:
+  // New group, and Not grouped for a grouped card (Rui, 2026-12-14). A grouped
+  // card dropped anywhere else outside a group leaves it too.
   const [outside, setOutside] = useState(false);
+  const [drag, setDrag] = useState<{ grouped: boolean } | null>(null);
   const dragged = useRef<string | null>(null);
   const takeOutRef = useRef(takeOut);
   takeOutRef.current = takeOut;
@@ -56,10 +58,14 @@ export function TopicWall({
   useEffect(() => {
     if (!canEdit) return;
     const inGroup = (event: Event) =>
-      event.target instanceof Element && event.target.closest(".topic-group") !== null;
+      event.target instanceof Element && event.target.closest(".topic-group, .drop-zone") !== null;
     const start = (event: DragEvent) => {
       const id = event.dataTransfer?.getData(dragType);
-      dragged.current = id && grouped.current.has(id) ? id : null;
+      if (!id) return;
+      const isGrouped = grouped.current.has(id);
+      dragged.current = isGrouped ? id : null;
+      // Shown just after the drag starts: changing the page during dragstart can cancel it.
+      setTimeout(() => setDrag({ grouped: isGrouped }));
     };
     const over = (event: DragEvent) => {
       if (!dragged.current) return;
@@ -80,11 +86,13 @@ export function TopicWall({
     const end = () => {
       dragged.current = null;
       setOutside(false);
+      setDrag(null);
     };
     // A card that lands in a group is replaced on screen, so its own "drag
     // ended" never arrives: every drop (seen first, wherever it lands) ends it.
     const landed = () => {
       setOutside(false);
+      setDrag(null);
       setTimeout(() => {
         dragged.current = null;
       });
@@ -152,10 +160,11 @@ export function TopicWall({
           {changes.error}
         </p>
       )}
-      {outside && (
-        <p className="drop-out-hint" aria-hidden="true">
-          Drop to take it out of its group
-        </p>
+      {drag && (
+        <div className="drop-zones">
+          <DropZone label="New group" onDrop={(answerId) => void startNewGroup(answerId)} />
+          {drag.grouped && <DropZone label="Not grouped" active={outside} onDrop={takeOut} />}
+        </div>
       )}
       <section className="wall-groups topic-board" aria-label="Groups">
         {waiting.length > 0 && (
@@ -224,21 +233,44 @@ export function TopicWall({
             </DropGroup>
           );
         })}
-        {canEdit && (
-          <DropGroup
-            label="New group"
-            canEdit
-            className="topic-new"
-            onDrop={(answerId) => void startNewGroup(answerId)}
-          >
-            <p className="topic-new-hint">
-              <ActionIcon name="sparkle" />
-              Drop an answer here to start a new group
-            </p>
-          </DropGroup>
-        )}
       </section>
     </>
+  );
+}
+
+/** A pinned drop target shown while a card is dragged. */
+function DropZone({
+  label,
+  active = false,
+  onDrop,
+}: {
+  label: string;
+  active?: boolean;
+  onDrop: (answerId: string) => void;
+}) {
+  const [over, setOver] = useState(false);
+  return (
+    <section
+      aria-label={label}
+      className={`drop-zone${over || active ? " drop-over" : ""}`}
+      onDragOver={(event) => {
+        if (!event.dataTransfer.types.includes(dragType)) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "move";
+        setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(event) => {
+        setOver(false);
+        const id = event.dataTransfer.getData(dragType);
+        if (!id) return;
+        event.preventDefault();
+        event.stopPropagation();
+        onDrop(id);
+      }}
+    >
+      {label}
+    </section>
   );
 }
 
@@ -279,7 +311,7 @@ function DropGroup({
       }}
     >
       {/* A drawn outline, as CSS dashes are too short to tell apart (Rui, 2026-12-14). */}
-      {/waiting|topic-new/.test(className) && (
+      {/waiting/.test(className) && (
         <svg className="dashed-outline" aria-hidden="true">
           <rect width="100%" height="100%" rx="14" ry="14" />
         </svg>
