@@ -181,10 +181,10 @@ function QuestionWall({
   const facilitating = useFacilitating(me?.roles);
   const topics = useTopics(question.id, facilitating);
   const changes = useGroupChanges(question.id);
-  const [chosenView, setView] = useState<"person" | "topic" | null>(null);
   const answers = query.data?.retroAnswers ?? [];
   const hasTopics = facilitating && (topics.data?.retroTopics.length ?? 0) > 0;
-  const view = hasTopics ? (chosenView ?? "topic") : "person";
+  // Grouped means by topic; Ungroup goes back to people (Rui, 2026-12-14).
+  const view = hasTopics ? "topic" : "person";
   // Facilitators group at any time, also after the retro ends, with the assistant.
   const canGroup = facilitating && query.isSuccess && topics.isSuccess;
   // One group per person, in the order they first wrote; yours always first.
@@ -214,33 +214,12 @@ function QuestionWall({
         <div className="wall-question-bar">
           <h2 className="wall-question">{question.text}</h2>
           <div className="wall-question-tools">
-            {hasTopics && (
-              <fieldset className="view-switch" aria-label="Show answers">
-                <button
-                  type="button"
-                  className="view-switch-option"
-                  aria-pressed={view === "person"}
-                  onClick={() => setView("person")}
-                >
-                  By person
-                </button>
-                <button
-                  type="button"
-                  className="view-switch-option"
-                  aria-pressed={view === "topic"}
-                  onClick={() => setView("topic")}
-                >
-                  By topic
-                </button>
-              </fieldset>
-            )}
             {canGroup && hasTopics && view === "topic" && (
               <ConfirmAction
                 label="Ungroup"
                 title="Ungroup all answers?"
                 description="Every group for this question is removed. The answers stay on the board."
                 onConfirm={() => changes.ungroup()}
-                afterConfirm={() => setView(null)}
               />
             )}
           </div>

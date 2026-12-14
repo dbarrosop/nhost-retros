@@ -977,7 +977,7 @@ describe("wall board", () => {
     app.queries.clear();
   });
 
-  it("shows the assistant's groups to facilitators and switches between person and topic", async () => {
+  it("shows the assistant's groups to facilitators by topic", async () => {
     assistantGroups = true;
     const app = setup(
       true,
@@ -1002,9 +1002,9 @@ describe("wall board", () => {
       ).toEqual({ sessionId, text: "Wins" }),
     );
     expect(within(group).getByRole("button", { name: "In improvements" })).toBeDisabled();
-    await user.click(screen.getByRole("button", { name: "By person" }));
-    expect(await screen.findByRole("region", { name: "Your cards" })).toBeVisible();
-    expect(screen.queryByRole("region", { name: "Wins" })).toBeNull();
+    // Grouped shows topics only: no person/topic switch.
+    expect(screen.queryByRole("button", { name: "By person" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Your cards" })).toBeNull();
     app.queries.clear();
   });
 
