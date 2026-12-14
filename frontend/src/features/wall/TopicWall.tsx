@@ -97,7 +97,7 @@ export function TopicWall({
       )}
       {/* A card dropped anywhere outside a group leaves its group. */}
       <section
-        className="wall-groups"
+        className="wall-groups topic-board"
         aria-label="Groups"
         onDragOver={(event) => {
           if (!canEdit || !event.dataTransfer.types.includes(dragType)) return;
