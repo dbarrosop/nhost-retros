@@ -216,7 +216,8 @@ export function ConfirmAction({
         <Confirmation
           title={title}
           description={description}
-          label={label}
+          // The dialog's button says the short action, never the item's text.
+          label={tooltip ?? label}
           disabled={disabled}
           failureMessage={failureMessage}
           danger={danger}

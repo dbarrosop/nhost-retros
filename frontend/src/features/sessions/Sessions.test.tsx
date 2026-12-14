@@ -195,7 +195,9 @@ function setup(
                     ? "updateRetroQuestions"
                     : body.query.includes("DeleteSession")
                       ? "deleteRetroSessions"
-                      : "insertRetroQuestions";
+                      : body.query.includes("DeleteImprovement")
+                        ? "deleteRetroImprovements"
+                        : "insertRetroQuestions";
         return Response.json({
           data: { [field]: { affected_rows: affected, returning: [{ id: "new-session" }] } },
         });
@@ -669,6 +671,12 @@ describe("authorized retrospective workspace", () => {
     ]);
     expect(screen.queryByRole("button", { name: "Bring over" })).toBeNull();
     expect(screen.queryByText("Move to…")).toBeNull();
+    // Deleting: the dialog button just says Delete, and the row goes at once.
+    await user.click(
+      within(list).getByRole("button", { name: "Delete improvement: Publish release notes" }),
+    );
+    await user.click(await screen.findByRole("button", { name: "Delete" }));
+    expect(within(list).queryByText("Publish release notes")).not.toBeVisible();
     app.queries.clear();
   });
   it.each([

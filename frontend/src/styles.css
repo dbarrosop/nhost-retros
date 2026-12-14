@@ -2940,3 +2940,6 @@ fieldset.view-switch {
   pointer-events: none;
   transform: translateX(-50%);
 }
+.todo-row[hidden] {
+  display: none;
+}

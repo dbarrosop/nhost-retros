@@ -140,9 +140,11 @@ function ImprovementRow({
   const change = useChange("facilitator");
   const tick = useId();
   const [editing, setEditing] = useState(false);
+  // Hidden the moment the delete is confirmed; back with the error if it fails.
+  const [gone, setGone] = useState(false);
   const moved = !!item.movedToSessionId;
   return (
-    <li className={`todo-row ${item.done ? "done" : ""} ${moved ? "moved" : ""}`}>
+    <li className={`todo-row ${item.done ? "done" : ""} ${moved ? "moved" : ""}`} hidden={gone}>
       {/* Only the facilitator gets a tick; others see done items crossed out. */}
       {canEdit && (
         <input
@@ -201,13 +203,19 @@ function ImprovementRow({
             title="Delete this improvement?"
             description="It's removed for everyone. This can't be undone."
             disabled={change.isPending}
-            onConfirm={() =>
-              change.mutateAsync({
-                query: deleteImprovement,
-                variables: { id: item.id },
-                field: "deleteRetroImprovements",
-              })
-            }
+            onConfirm={async () => {
+              setGone(true);
+              try {
+                await change.mutateAsync({
+                  query: deleteImprovement,
+                  variables: { id: item.id },
+                  field: "deleteRetroImprovements",
+                });
+              } catch (error) {
+                setGone(false);
+                throw error;
+              }
+            }}
           />
         </span>
       )}
