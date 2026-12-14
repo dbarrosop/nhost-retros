@@ -37,14 +37,14 @@ export function TopicWall({
   const topicOf = new Map(topics.retroAnswerTopics.map((row) => [row.answerId, row.topicId]));
   const waiting = answers.filter((answer) => !topicOf.has(answer.id));
   const inTopic = (id: string) => answers.filter((answer) => topicOf.get(answer.id) === id);
-  // Biggest themes first, "Other" last; ties keep the order they were made in.
+  // Groups stay where they were made, "Other" last: moving a card never
+  // reshuffles the columns (Rui, 2026-12-14).
   const ordered = topics.retroTopics
     .map((topic) => ({ topic, items: inTopic(topic.id) }))
-    .sort(
-      (a, b) =>
-        Number(a.topic.name === "Other") - Number(b.topic.name === "Other") ||
-        b.items.length - a.items.length,
-    );
+    .sort((a, b) => Number(a.topic.name === "Other") - Number(b.topic.name === "Other"));
+  const takeOut = (answerId: string) => {
+    if (topicOf.has(answerId)) void changes.takeOut(answerId).catch(() => {});
+  };
 
   // A new group opens its name for typing as soon as it shows up.
   async function startNewGroup(answerId: string) {
@@ -71,10 +71,11 @@ export function TopicWall({
             onChange={(event) => {
               const value = event.target.value;
               if (value === newGroupValue) void startNewGroup(answer.id);
+              else if (!value) takeOut(answer.id);
               else if (value) void changes.move(answer.id, value).catch(() => {});
             }}
           >
-            {!topicOf.has(answer.id) && <option value="">Move to…</option>}
+            <option value="">{topicOf.has(answer.id) ? "Not grouped" : "Move to…"}</option>
             {topics.retroTopics.map((topic) => (
               <option key={topic.id} value={topic.id}>
                 {topic.name}
@@ -94,14 +95,29 @@ export function TopicWall({
           {changes.error}
         </p>
       )}
-      <div className="wall-groups">
+      {/* A card dropped anywhere outside a group leaves its group. */}
+      <section
+        className="wall-groups"
+        aria-label="Groups"
+        onDragOver={(event) => {
+          if (!canEdit || !event.dataTransfer.types.includes(dragType)) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = "move";
+        }}
+        onDrop={(event) => {
+          const id = event.dataTransfer.getData(dragType);
+          if (!canEdit || !id) return;
+          event.preventDefault();
+          takeOut(id);
+        }}
+      >
         {waiting.length > 0 && (
-          <section className="wall-group topic-group waiting" aria-label="Not grouped yet">
+          <DropGroup label="Not grouped yet" canEdit={canEdit} className="waiting" onDrop={takeOut}>
             <header className="wall-group-head">
               <span className="wall-group-name">Not grouped yet</span>
             </header>
             {waiting.map(card)}
-          </section>
+          </DropGroup>
         )}
         {ordered.map(({ topic, items }) => {
           return (
@@ -169,7 +185,7 @@ export function TopicWall({
             </p>
           </DropGroup>
         )}
-      </div>
+      </section>
     </>
   );
 }
@@ -206,6 +222,7 @@ function DropGroup({
         const id = event.dataTransfer.getData(dragType);
         if (!canEdit || !id) return;
         event.preventDefault();
+        event.stopPropagation();
         onDrop(id);
       }}
     >

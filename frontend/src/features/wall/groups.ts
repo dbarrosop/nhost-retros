@@ -25,6 +25,9 @@ const newGroup = `mutation NewGroup($answerId: uuid!, $questionId: uuid!, $name:
     returning { id }
   }
 }`;
+const takeOut = `mutation TakeOut($answerId: uuid!) {
+  deleteRetroAnswerTopics(where: {answerId: {_eq: $answerId}}) { affected_rows }
+}`;
 const renameGroup = `mutation RenameGroup($id: uuid!, $name: String!) {
   updateRetroTopics(where: {id: {_eq: $id}}, _set: {name: $name}) { affected_rows }
 }`;
@@ -75,6 +78,18 @@ export function useGroupChanges(questionId: string) {
           },
       );
       return run.mutateAsync({ query: moveAnswer, variables: { answerId, questionId, topicId } });
+    },
+    /** Takes a card out of its group: it waits in Not grouped yet. */
+    takeOut(answerId: string) {
+      client.setQueryData<TopicsResult>(
+        key,
+        (data) =>
+          data && {
+            ...data,
+            retroAnswerTopics: data.retroAnswerTopics.filter((row) => row.answerId !== answerId),
+          },
+      );
+      return run.mutateAsync({ query: takeOut, variables: { answerId } });
     },
     /** Starts a group with one answer; resolves to the new group's id. */
     async newGroup(answerId: string, name: string) {

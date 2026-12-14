@@ -1002,6 +1002,16 @@ describe("wall board", () => {
       ).toEqual({ sessionId, text: "Wins" }),
     );
     expect(within(group).getByRole("button", { name: "In improvements" })).toBeDisabled();
+    // Taking a card out of its group sends it back to Not grouped yet.
+    await user.selectOptions(
+      within(group).getByRole("combobox", { name: "Move to group" }),
+      "Not grouped",
+    );
+    await waitFor(() =>
+      expect(
+        app.requests.find((r) => r.query.includes("mutation TakeOut"))?.variables,
+      ).toMatchObject({ answerId: expect.any(String) }),
+    );
     // Grouped shows topics only: no person/topic switch.
     expect(screen.queryByRole("button", { name: "By person" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Your cards" })).toBeNull();

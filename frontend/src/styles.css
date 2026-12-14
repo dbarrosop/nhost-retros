@@ -2303,7 +2303,8 @@ fieldset.view-switch {
   transition: opacity 120ms;
 }
 .topic-group:hover .wall-group-head .icon-button,
-.topic-group .wall-group-head .icon-button:focus-visible {
+.topic-group .wall-group-head .icon-button:focus-visible,
+.topic-group .wall-group-head .icon-button-danger {
   opacity: 1;
 }
 .topic-name-button {
