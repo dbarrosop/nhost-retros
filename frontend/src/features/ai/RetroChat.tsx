@@ -462,14 +462,6 @@ export function RetroChat({
   }
 
   const empty = lines.length === 0 && !hasChat;
-  // One quiet line: what leaves this computer, and that changes need approval.
-  const dataNote = (
-    <p className="retro-chat-privacy" id={`${id}-privacy`}>
-      {role === "user"
-        ? "Your question and what you type are shared with Nhost AI."
-        : "Card text is shared with Nhost AI. Changes need your approval."}
-    </p>
-  );
   return (
     <>
       <button
@@ -555,7 +547,6 @@ export function RetroChat({
             followLatest.current = area.scrollHeight - area.scrollTop - area.clientHeight <= 48;
           }}
         >
-          {!empty && dataNote}
           {empty && (
             <div className="retro-chat-empty">
               <h3>How can I help?</h3>
@@ -564,7 +555,6 @@ export function RetroChat({
                   ? "Explore an idea or draft a reflection card."
                   : "Find themes, group cards or draft follow-up actions."}
               </p>
-              {dataNote}
               <fieldset className="retro-chat-prompts" aria-label="Suggested prompts">
                 {prompts[role].map((prompt) => (
                   <button
@@ -664,7 +654,6 @@ export function RetroChat({
               id={`${id}-prompt`}
               rows={2}
               placeholder="Message the assistant…"
-              aria-describedby={`${id}-privacy`}
               value={input}
               maxLength={maxMessage}
               disabled={disabled}

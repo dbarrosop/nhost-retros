@@ -2498,15 +2498,6 @@ fieldset.view-switch {
 .retro-chat-transcript:focus-visible {
   outline-offset: -3px;
 }
-.retro-chat-privacy {
-  margin: 0 0 0.75rem;
-  color: hsl(var(--muted-foreground));
-  font-size: 0.75rem;
-  line-height: 1.5;
-}
-.retro-chat-empty .retro-chat-privacy {
-  margin: 0.75rem 0 0;
-}
 .retro-chat-empty {
   padding: 1rem 0.15rem;
 }
