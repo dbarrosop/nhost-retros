@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActionIcon, IconButton } from "../../components/IconButton";
 import { flyTo } from "../../lib/fly";
 import { useRetroApi } from "../../lib/retro-api";
@@ -45,6 +45,53 @@ export function TopicWall({
   const takeOut = (answerId: string) => {
     if (topicOf.has(answerId)) void changes.takeOut(answerId).catch(() => {});
   };
+  // A grouped card dropped anywhere that isn't a group (margins, title, the
+  // input bar) leaves its group, with a hint while it's over such a spot.
+  const [outside, setOutside] = useState(false);
+  const dragged = useRef<string | null>(null);
+  const takeOutRef = useRef(takeOut);
+  takeOutRef.current = takeOut;
+  const grouped = useRef(topicOf);
+  grouped.current = topicOf;
+  useEffect(() => {
+    if (!canEdit) return;
+    const inGroup = (event: Event) =>
+      event.target instanceof Element && event.target.closest(".topic-group") !== null;
+    const start = (event: DragEvent) => {
+      const id = event.dataTransfer?.getData(dragType);
+      dragged.current = id && grouped.current.has(id) ? id : null;
+    };
+    const over = (event: DragEvent) => {
+      if (!dragged.current) return;
+      const free = !inGroup(event);
+      setOutside(free);
+      if (free) {
+        event.preventDefault();
+        if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+      }
+    };
+    const drop = (event: DragEvent) => {
+      const id = dragged.current;
+      if (id && !inGroup(event)) {
+        event.preventDefault();
+        takeOutRef.current(id);
+      }
+    };
+    const end = () => {
+      dragged.current = null;
+      setOutside(false);
+    };
+    window.addEventListener("dragstart", start);
+    window.addEventListener("dragover", over);
+    window.addEventListener("drop", drop);
+    window.addEventListener("dragend", end);
+    return () => {
+      window.removeEventListener("dragstart", start);
+      window.removeEventListener("dragover", over);
+      window.removeEventListener("drop", drop);
+      window.removeEventListener("dragend", end);
+    };
+  }, [canEdit]);
 
   // A new group opens its name for typing as soon as it shows up.
   async function startNewGroup(answerId: string) {
@@ -95,24 +142,19 @@ export function TopicWall({
           {changes.error}
         </p>
       )}
-      {/* A card dropped anywhere outside a group leaves its group. */}
-      <section
-        className="wall-groups topic-board"
-        aria-label="Groups"
-        onDragOver={(event) => {
-          if (!canEdit || !event.dataTransfer.types.includes(dragType)) return;
-          event.preventDefault();
-          event.dataTransfer.dropEffect = "move";
-        }}
-        onDrop={(event) => {
-          const id = event.dataTransfer.getData(dragType);
-          if (!canEdit || !id) return;
-          event.preventDefault();
-          takeOut(id);
-        }}
-      >
+      {outside && (
+        <p className="drop-out-hint" aria-hidden="true">
+          Drop to take it out of its group
+        </p>
+      )}
+      <section className="wall-groups topic-board" aria-label="Groups">
         {waiting.length > 0 && (
-          <DropGroup label="Not grouped yet" canEdit={canEdit} className="waiting" onDrop={takeOut}>
+          <DropGroup
+            label="Not grouped yet"
+            canEdit={canEdit}
+            className={outside ? "waiting drop-over" : "waiting"}
+            onDrop={takeOut}
+          >
             <header className="wall-group-head">
               <span className="wall-group-name">Not grouped yet</span>
             </header>

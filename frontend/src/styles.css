@@ -2913,3 +2913,19 @@ fieldset.view-switch {
 .wall-groups.topic-board > .wall-group {
   margin-bottom: 0;
 }
+/* Shown while a grouped card is over a spot outside every group. */
+.drop-out-hint {
+  position: fixed;
+  bottom: 7rem;
+  left: 50%;
+  z-index: 30;
+  padding: 0.5rem 0.9rem;
+  border: 1px solid hsl(var(--primary) / 0.6);
+  border-radius: 999px;
+  background: hsl(var(--paper));
+  box-shadow: var(--shadow-overlay);
+  color: hsl(var(--foreground));
+  font-size: 0.85rem;
+  pointer-events: none;
+  transform: translateX(-50%);
+}

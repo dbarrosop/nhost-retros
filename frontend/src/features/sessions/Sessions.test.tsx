@@ -3,7 +3,7 @@ import type { Session } from "@nhost/nhost-js/auth";
 import { MemoryStorage } from "@nhost/nhost-js/session";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../../lib/auth";
@@ -1002,6 +1002,27 @@ describe("wall board", () => {
       ).toEqual({ sessionId, text: "Wins" }),
     );
     expect(within(group).getByRole("button", { name: "In improvements" })).toBeDisabled();
+    // Dragging a grouped card onto the question title (outside every group)
+    // takes it out of its group, with a hint while it's there.
+    const store = new Map<string, string>();
+    const dataTransfer = {
+      types: ["application/x-retro-answer"],
+      setData: (type: string, value: string) => store.set(type, value),
+      getData: (type: string) => store.get(type) ?? "",
+      effectAllowed: "move",
+      dropEffect: "move",
+    };
+    const outside = screen.getByRole("heading", { name: "What helped?" });
+    fireEvent.dragStart(within(group).getByText("A saved card"), { dataTransfer });
+    fireEvent.dragOver(outside, { dataTransfer });
+    expect(await screen.findByText("Drop to take it out of its group")).toBeInTheDocument();
+    fireEvent.drop(outside, { dataTransfer });
+    fireEvent.dragEnd(outside, { dataTransfer });
+    await waitFor(() =>
+      expect(app.requests.some((r) => r.query.includes("mutation TakeOut"))).toBe(true),
+    );
+    expect(screen.queryByText("Drop to take it out of its group")).toBeNull();
+    app.requests.length = 0;
     // Taking a card out of its group sends it back to Not grouped yet.
     await user.selectOptions(
       within(group).getByRole("combobox", { name: "Move to group" }),
