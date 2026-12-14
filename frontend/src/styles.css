@@ -2225,13 +2225,8 @@ fieldset.view-switch {
   align-items: center;
   gap: 0.45rem;
   color: hsl(var(--muted-foreground));
-  font-size: 0.78rem;
+  font-size: 0.85rem;
   font-weight: 500;
-}
-.wall-card-author .participant-avatar {
-  width: 20px;
-  height: 20px;
-  font-size: 0.6rem;
 }
 .wall-card.draggable {
   cursor: grab;
