@@ -1953,9 +1953,9 @@ dialog .dialog-description {
   border-radius: 14px;
   background: hsl(var(--muted) / 0.08);
 }
+/* Your box: only the border says it's yours, same background (Rui, 2026-12-14). */
 .wall-group.mine {
   border-color: hsl(var(--primary) / 0.35);
-  background: hsl(var(--primary) / 0.04);
 }
 .wall-group-head {
   padding: 0.1rem 0.2rem 0.25rem;
@@ -2035,9 +2035,6 @@ dialog .dialog-description {
   border-color: transparent;
   background: hsl(var(--foreground) / 0.075);
   box-shadow: none;
-}
-.wall-group.mine .wall-card {
-  background: hsl(var(--foreground) / 0.05);
 }
 
 /* Wall title: a quiet way back, the retro's name, its state, Edit on the right. */
