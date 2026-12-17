@@ -197,7 +197,9 @@ function setup(
                       ? "deleteRetroSessions"
                       : body.query.includes("DeleteImprovement")
                         ? "deleteRetroImprovements"
-                        : "insertRetroQuestions";
+                        : body.query.includes("RevealQuestion")
+                          ? "updateRetroQuestions"
+                          : "insertRetroQuestions";
         return Response.json({
           data: { [field]: { affected_rows: affected, returning: [{ id: "new-session" }] } },
         });
@@ -1055,9 +1057,34 @@ describe("wall board", () => {
     const first = within(tabs).getAllByRole("tab")[0] as HTMLElement;
     expect(first).toHaveTextContent(/^Question 1/);
     expect(first).toHaveAttribute("title", reflectionQuestions[0]?.text);
-    expect(await screen.findByText("No answers yet")).toBeVisible();
-    expect(screen.getByText(/write below and press Enter/)).toBeVisible();
+    // Before the reveal a participant waits instead of seeing others' cards.
+    expect(await screen.findByText("Write your answers below")).toBeVisible();
+    expect(screen.getByText(/Only you can see your cards/)).toBeVisible();
     app.queries.clear();
+  });
+
+  it("lets the facilitator reveal a question's answers", async () => {
+    const app = setup(
+      true,
+      `/sessions/${sessionId}`,
+      true,
+      false,
+      reflectionQuestions,
+      false,
+      false,
+      "facilitator",
+    );
+    const user = userEvent.setup();
+    expect(await screen.findByText("A saved card")).toBeVisible();
+    expect(screen.queryByText("Waiting for everyone")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Reveal answers" }));
+    const dialog = await screen.findByRole("dialog", { name: "Reveal everyone's answers?" });
+    await user.click(within(dialog).getByRole("button", { name: "Reveal answers" }));
+    await waitFor(() =>
+      expect(
+        app.requests.find((r) => r.query.includes("mutation RevealQuestion"))?.variables,
+      ).toEqual({ id: reflectionQuestions[0]?.id }),
+    );
   });
 
   it("edits and deletes your own cards in place", async () => {

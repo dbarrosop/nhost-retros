@@ -27,19 +27,35 @@ const eligible = {
   },
 };
 const member = { participants: { user_id: { _eq: "X-Hasura-User-Id" } } };
-const ended = { ended: { _eq: true }, ...member };
+const revealed = { revealed: { _eq: true } };
+const endedOnly = { ended: { _eq: true } };
 
 describe("ended-session permission metadata contracts", () => {
+  // Groups show once the facilitator reveals the question, or the retro ends
+  // (Rui, 2026-12-17).
   it.each([
-    ["retro_topics", { question: { session: ended } }],
-    ["retro_answer_topics", { answer: { question: { session: ended } } }],
-  ])("gates every %s read by ended state, enrollment and live eligibility", (name, related) => {
-    const select = permission(name as string);
-    expect(select?.filter).toEqual({ _and: [eligible, related] });
-    expect(select?.allow_aggregations).not.toBe(true);
-    for (const operation of ["insert", "update", "delete"])
-      expect(permission(name as string, operation)).toBeUndefined();
-  });
+    [
+      "retro_topics",
+      { question: { session: member } },
+      { _or: [{ question: revealed }, { question: { session: endedOnly } }] },
+    ],
+    [
+      "retro_answer_topics",
+      { answer: { question: { session: member } } },
+      {
+        _or: [{ answer: { question: revealed } }, { answer: { question: { session: endedOnly } } }],
+      },
+    ],
+  ])(
+    "gates every %s read by reveal or ended state, enrollment and live eligibility",
+    (name, enrolled, shown) => {
+      const select = permission(name as string);
+      expect(select?.filter).toEqual({ _and: [eligible, enrolled, shown] });
+      expect(select?.allow_aggregations).not.toBe(true);
+      for (const operation of ["insert", "update", "delete"])
+        expect(permission(name as string, operation)).toBeUndefined();
+    },
+  );
 
   // The board is shared while active (Rui, 2026-12-09): cards, authors, votes and
   // the facilitator's tasks are readable by every enrolled, eligible member.
@@ -82,10 +98,35 @@ describe("ended-session permission metadata contracts", () => {
     }
   });
 
-  it("keeps enrollment and eligibility mandatory when answers become shared", () => {
+  // Answers stay private while people write them: your own cards, until the
+  // facilitator reveals the question or the retro ends (Rui, 2026-12-17).
+  it("keeps others' answers hidden until the question is revealed or the retro ends", () => {
     expect(permission("retro_answers")?.filter).toEqual({
-      _and: [{ question: { session: member } }, eligible],
+      _and: [
+        { question: { session: member } },
+        {
+          _or: [
+            { author_id: { _eq: "X-Hasura-User-Id" } },
+            { question: revealed },
+            // Facilitators follow every card as it comes in.
+            {
+              _exists: {
+                _table: { name: "retro_eligible_users", schema: "public" },
+                _where: { id: { _eq: "X-Hasura-User-Id" }, is_facilitator: { _eq: true } },
+              },
+            },
+            { question: { session: endedOnly } },
+          ],
+        },
+        eligible,
+      ],
     });
+    // Only facilitators can flip the switch.
+    expect(permission("retro_questions", "update")).toBeUndefined();
+    expect(
+      table("retro_questions").update_permissions?.find((entry) => entry.role === "facilitator")
+        ?.permission.columns,
+    ).toContain("revealed");
     expect(permission("retro_answers")?.columns).toContain("author_id");
     // Neither authors nor outcomes expose the broader account picker or Auth secrets.
     for (const name of ["retro_answer_authors", "retro_answer_voters", "retro_follow_up_owners"])

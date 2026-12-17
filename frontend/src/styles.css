@@ -3107,3 +3107,44 @@ dialog > .action-row {
     animation: none;
   }
 }
+
+/* A participant waits for the reveal (Rui, 2026-12-17). */
+.wall-waiting {
+  display: grid;
+  justify-items: center;
+  gap: 0.35rem;
+  max-width: 26rem;
+  margin: clamp(2rem, 8vh, 4rem) auto 0;
+  text-align: center;
+  color: hsl(var(--muted-foreground));
+  font-size: 0.9rem;
+}
+.wall-waiting strong {
+  color: hsl(var(--foreground));
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+.wall-waiting-dots {
+  display: inline-flex;
+  gap: 0.3rem;
+  margin-bottom: 0.5rem;
+}
+.wall-waiting-dots span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: hsl(var(--primary));
+  animation: thinking-dot 1.2s ease-in-out infinite;
+}
+.wall-waiting-dots span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.wall-waiting-dots span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wall-waiting-dots span {
+    animation: none;
+    opacity: 0.6;
+  }
+}

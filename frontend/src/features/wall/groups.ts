@@ -1,9 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { changeFailed, useRetroApi, useRetroQuery } from "../../lib/retro-api";
 
-// Groups (themes) of a question's answers. Facilitators only (Rui, 2026-12-09):
-// participants keep the board by person; the server lets them see groups only
-// after the retro ends.
+// Groups (themes) of a question's answers. Facilitators make them; participants
+// see them once the question is revealed or the retro ends (Rui, 2026-12-17).
 export type Topic = { id: string; name: string };
 export type TopicsResult = {
   retroTopics: Topic[];
@@ -38,13 +37,13 @@ const ungroup = `mutation Ungroup($questionId: uuid!) {
   deleteRetroTopics(where: {questionId: {_eq: $questionId}}) { affected_rows }
 }`;
 
-export function useTopics(questionId: string, facilitating: boolean) {
+export function useTopics(questionId: string, facilitating: boolean, shown: boolean) {
   return useRetroQuery<TopicsResult>(
-    "facilitator",
-    ["topics", questionId],
+    facilitating ? "facilitator" : "user",
+    ["topics", questionId, facilitating ? "facilitator" : "user"],
     topicsQuery,
     { questionId },
-    facilitating,
+    facilitating || shown,
   );
 }
 

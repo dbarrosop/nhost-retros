@@ -87,11 +87,19 @@ select_permissions:
           - answer:
               question:
                 session:
-                  ended:
-                    _eq: true
                   participants:
                     user_id:
                       _eq: X-Hasura-User-Id
+          - _or:
+              - answer:
+                  question:
+                    revealed:
+                      _eq: true
+              - answer:
+                  question:
+                    session:
+                      ended:
+                        _eq: true
 update_permissions:
   - role: facilitator
     permission:

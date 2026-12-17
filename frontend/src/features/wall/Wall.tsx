@@ -126,6 +126,27 @@ export function Wall({
   );
 }
 
+const revealQuestion = `mutation RevealQuestion($id: uuid!) {
+  updateRetroQuestions(where: {id: {_eq: $id}}, _set: {revealed: true}) { affected_rows }
+}`;
+
+/** What a participant sees while others are still writing. */
+function Waiting({ empty }: { empty: boolean }) {
+  return (
+    <div className="wall-waiting" role="status">
+      <span className="wall-waiting-dots" aria-hidden="true">
+        <span />
+        <span />
+        <span />
+      </span>
+      <strong>{empty ? "Write your answers below" : "Waiting for everyone"}</strong>
+      <span>
+        Only you can see your cards. Everyone's answers show up when the facilitator reveals them.
+      </span>
+    </div>
+  );
+}
+
 function useAnswers(questionId: string) {
   return useRetroQuery<AnswersResult>("user", ["answers", questionId], answersQuery, {
     questionId,
@@ -179,18 +200,26 @@ function QuestionWall({
   const query = useAnswers(question.id);
   const locked = ended || readOnly || query.isError || query.isPending;
   const facilitating = useFacilitating(me?.roles);
-  const live = useTopics(question.id, facilitating);
+  // Answers stay private while people write (David's design): each person sees
+  // only their own until the facilitator reveals the question (Rui, 2026-12-17).
+  // The server enforces it; the Participant view of a facilitator mirrors it.
+  const shown = ended || !!question.revealed;
+  const hidden = !shown && !facilitating;
+  const live = useTopics(question.id, facilitating, shown);
   const topics = useHeldWhileGrouping(question.id, live);
   const changes = useGroupChanges(question.id);
-  const answers = query.data?.retroAnswers ?? [];
-  const hasTopics = facilitating && (topics.data?.retroTopics.length ?? 0) > 0;
+  const reveal = useChange("facilitator");
+  const answers = (query.data?.retroAnswers ?? []).filter(
+    (answer) => !hidden || answer.author?.id === me?.id,
+  );
+  const hasTopics = !hidden && (topics.data?.retroTopics.length ?? 0) > 0;
   // Grouped means by topic; Ungroup goes back to people (Rui, 2026-12-14).
   const view = hasTopics ? "topic" : "person";
   // Facilitators group at any time, also after the retro ends, with the assistant.
   const canGroup = facilitating && query.isSuccess && topics.isSuccess;
   // One group per person, in the order they first wrote; yours always first.
   const groups = new Map<string, Group>();
-  for (const answer of query.data?.retroAnswers ?? []) {
+  for (const answer of answers) {
     const id = answer.author?.id ?? "unknown";
     const group = groups.get(id) ?? {
       id,
@@ -215,6 +244,20 @@ function QuestionWall({
         <div className="wall-question-bar">
           <h2 className="wall-question">{question.text}</h2>
           <div className="wall-question-tools">
+            {facilitating && !shown && !readOnly && (
+              <ConfirmAction
+                label="Reveal answers"
+                title="Reveal everyone's answers?"
+                description="Everyone sees all the answers to this question. Ask in the call if everyone is done first."
+                onConfirm={() =>
+                  reveal.mutateAsync({
+                    query: revealQuestion,
+                    variables: { id: question.id },
+                    field: "updateRetroQuestions",
+                  })
+                }
+              />
+            )}
             {canGroup && hasTopics && view === "topic" && (
               <ConfirmAction
                 label="Ungroup"
@@ -227,13 +270,15 @@ function QuestionWall({
         </div>
         {query.isPending && <p role="status">Loading cards…</p>}
         {query.isError && <p role="alert">{readFailed}</p>}
-        {query.isSuccess && list.length === 0 && (
+        {query.isSuccess && !hidden && list.length === 0 && (
           <WallEmpty
             title={locked ? "No answers" : "No answers yet"}
             text={
               locked
                 ? "Nobody answered this question."
-                : "Be the first: write below and press Enter. Everyone's answers show up here as they write."
+                : facilitating && !shown
+                  ? "Answers show up here as people write. Only you can see them until you reveal them."
+                  : "Be the first: write below and press Enter."
             }
           />
         )}
@@ -259,6 +304,7 @@ function QuestionWall({
             ))}
           </div>
         )}
+        {query.isSuccess && hidden && <Waiting empty={list.length === 0} />}
       </div>
       <WallInput
         question={question}
