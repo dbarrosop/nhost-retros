@@ -1077,13 +1077,15 @@ describe("wall board", () => {
     const user = userEvent.setup();
     expect(await screen.findByText("A saved card")).toBeVisible();
     expect(screen.queryByText("Waiting for everyone")).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Reveal answers" }));
-    const dialog = await screen.findByRole("dialog", { name: "Reveal everyone's answers?" });
-    await user.click(within(dialog).getByRole("button", { name: "Reveal answers" }));
+    // One click on the switch, no pop-up; a second click hides them again.
+    const toggle = screen.getByRole("switch", { name: "Reveal answers" });
+    expect(toggle).not.toBeChecked();
+    await user.click(toggle);
+    expect(toggle).toBeChecked();
     await waitFor(() =>
       expect(
         app.requests.find((r) => r.query.includes("mutation RevealQuestion"))?.variables,
-      ).toEqual({ id: reflectionQuestions[0]?.id }),
+      ).toEqual({ id: reflectionQuestions[0]?.id, revealed: true }),
     );
   });
 

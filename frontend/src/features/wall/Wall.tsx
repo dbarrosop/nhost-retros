@@ -126,9 +126,27 @@ export function Wall({
   );
 }
 
-const revealQuestion = `mutation RevealQuestion($id: uuid!) {
-  updateRetroQuestions(where: {id: {_eq: $id}}, _set: {revealed: true}) { affected_rows }
+const revealQuestion = `mutation RevealQuestion($id: uuid!, $revealed: Boolean!) {
+  updateRetroQuestions(where: {id: {_eq: $id}}, _set: {revealed: $revealed}) { affected_rows }
 }`;
+
+/** Facilitator switch: show everyone's answers to this question, or hide them again. */
+function RevealToggle({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      className="reveal-toggle"
+      onClick={() => onChange(!on)}
+    >
+      <span className="reveal-toggle-track" aria-hidden="true">
+        <span className="reveal-toggle-thumb" />
+      </span>
+      Reveal answers
+    </button>
+  );
+}
 
 /** What a participant sees while others are still writing. */
 function Waiting({ empty }: { empty: boolean }) {
@@ -209,6 +227,13 @@ function QuestionWall({
   const topics = useHeldWhileGrouping(question.id, live);
   const changes = useGroupChanges(question.id);
   const reveal = useChange("facilitator");
+  // The toggle moves at once; the server catches up.
+  const [revealing, setRevealing] = useState<boolean>();
+  const revealedNow = revealing ?? !!question.revealed;
+  // Let go once the refreshed question agrees, so the switch never flicks back.
+  useEffect(() => {
+    if (revealing === !!question.revealed) setRevealing(undefined);
+  }, [revealing, question.revealed]);
   const answers = (query.data?.retroAnswers ?? []).filter(
     (answer) => !hidden || answer.author?.id === me?.id,
   );
@@ -244,18 +269,19 @@ function QuestionWall({
         <div className="wall-question-bar">
           <h2 className="wall-question">{question.text}</h2>
           <div className="wall-question-tools">
-            {facilitating && !shown && !readOnly && (
-              <ConfirmAction
-                label="Reveal answers"
-                title="Reveal everyone's answers?"
-                description="Everyone sees all the answers to this question. Ask in the call if everyone is done first."
-                onConfirm={() =>
-                  reveal.mutateAsync({
-                    query: revealQuestion,
-                    variables: { id: question.id },
-                    field: "updateRetroQuestions",
-                  })
-                }
+            {facilitating && !ended && !readOnly && (
+              <RevealToggle
+                on={revealedNow}
+                onChange={(on) => {
+                  setRevealing(on);
+                  reveal
+                    .mutateAsync({
+                      query: revealQuestion,
+                      variables: { id: question.id, revealed: on },
+                      field: "updateRetroQuestions",
+                    })
+                    .catch(() => setRevealing(undefined));
+                }}
               />
             )}
             {canGroup && hasTopics && view === "topic" && (

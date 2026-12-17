@@ -3148,3 +3148,52 @@ dialog > .action-row {
     opacity: 0.6;
   }
 }
+
+/* Facilitator's per question reveal switch (Rui, 2026-12-17). */
+.reveal-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.25rem 0;
+  border: 0;
+  background: none;
+  color: hsl(var(--foreground));
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.reveal-toggle-track {
+  position: relative;
+  width: 2.25rem;
+  height: 1.25rem;
+  border-radius: 999px;
+  background: hsl(var(--muted));
+  transition: background 0.15s ease;
+}
+.reveal-toggle-thumb {
+  position: absolute;
+  top: 0.125rem;
+  left: 0.125rem;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  background: hsl(var(--foreground));
+  transition: transform 0.15s ease;
+}
+.reveal-toggle[aria-checked="true"] .reveal-toggle-track {
+  background: hsl(var(--primary));
+}
+.reveal-toggle[aria-checked="true"] .reveal-toggle-thumb {
+  transform: translateX(1rem);
+  background: hsl(var(--primary-foreground));
+}
+.reveal-toggle:focus-visible .reveal-toggle-track {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .reveal-toggle-track,
+  .reveal-toggle-thumb {
+    transition: none;
+  }
+}
