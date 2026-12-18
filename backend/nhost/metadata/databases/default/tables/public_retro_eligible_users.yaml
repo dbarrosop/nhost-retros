@@ -1,3 +1,24 @@
 table:
   name: retro_eligible_users
   schema: public
+configuration:
+  column_config: {}
+  custom_column_names: {}
+  custom_name: retroTeam
+  custom_root_fields:
+    select: retroTeam
+select_permissions:
+  # Team members see who is on the team by id only (no names, emails or roles),
+  # so every screen gives each person the same avatar color.
+  - role: user
+    permission:
+      columns:
+        - id
+      filter:
+        _exists:
+          _table:
+            name: retro_eligible_users
+            schema: public
+          _where:
+            id:
+              _eq: X-Hasura-User-Id

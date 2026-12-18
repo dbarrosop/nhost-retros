@@ -86,6 +86,7 @@ export function useRetroQuery<T>(
   suffix: readonly string[],
   query: string,
   variables = {},
+  on = true,
 ) {
   const api = useRetroApi(role);
   const activity = useActivity();
@@ -99,7 +100,7 @@ export function useRetroQuery<T>(
   return useQuery({
     queryKey,
     queryFn: ({ signal }) => api.request<T>(query, variables, signal),
-    enabled: api.enabled && activity === "active",
+    enabled: on && api.enabled && activity === "active",
     refetchInterval: 2000,
     refetchIntervalInBackground: false,
   });

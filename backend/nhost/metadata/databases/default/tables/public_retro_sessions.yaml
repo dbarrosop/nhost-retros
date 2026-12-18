@@ -19,6 +19,13 @@ configuration:
     update: updateRetroSessions
     update_by_pk: updateRetroSession
 array_relationships:
+  - name: improvements
+    using:
+      foreign_key_constraint_on:
+        column: session_id
+        table:
+          name: retro_improvements
+          schema: public
   - name: participants
     using:
       foreign_key_constraint_on:
@@ -123,17 +130,12 @@ delete_permissions:
   - role: facilitator
     permission:
       filter:
-        _and:
-          - _exists:
-              _table:
-                name: retro_eligible_users
-                schema: public
-              _where:
-                id:
-                  _eq: X-Hasura-User-Id
-                is_facilitator:
-                  _eq: true
-          - ended:
-              _eq: false
-          - _not:
-              questions: {}
+        _exists:
+          _table:
+            name: retro_eligible_users
+            schema: public
+          _where:
+            id:
+              _eq: X-Hasura-User-Id
+            is_facilitator:
+              _eq: true

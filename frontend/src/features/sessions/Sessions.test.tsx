@@ -10,8 +10,9 @@ import { AuthProvider } from "../../lib/auth";
 import { AuthStore } from "../../lib/auth-store";
 import { createQueryClient } from "../../lib/query-client";
 import { createAppRouter } from "../../router";
-import type { Answer } from "../answers/api";
+import type { SharedAnswer } from "../answers/api";
 import type { Question } from "./api";
+import { retroName } from "./SetupParts";
 
 const sessionId = "11111111-1111-4111-8111-111111111111";
 const questionId = "22222222-2222-4222-8222-222222222222";
@@ -30,6 +31,9 @@ const reflectionQuestions: [Question, Question, Question] = [
     createdAt: "2026-10-03T00:00:00Z",
   },
 ];
+// Groups the assistant already saved (David's Facilitation assistant groups now).
+let assistantGroups = false;
+
 function setup(
   facilitator: boolean,
   path: string,
@@ -38,7 +42,11 @@ function setup(
   initialQuestions = reflectionQuestions.slice(0, 1),
   withFollowUp = false,
   initiallyEnded = false,
+  rememberedView?: "facilitator" | "participant",
 ) {
+  // Each test starts with only the view it asks for remembered.
+  localStorage.removeItem("retro:view");
+  if (rememberedView) localStorage.setItem("retro:view", rememberedView);
   const client = createNhostClient({ storage: new MemoryStorage(), configure: [] });
   const session: Session = {
     accessToken: `e30.${btoa(JSON.stringify({ sub: "test", exp: Date.now() / 1000 + 900 }))}.test`,
@@ -76,7 +84,7 @@ function setup(
   let name = "October retrospective";
   let questions = initialQuestions;
   let mutationGate: Promise<void> | undefined;
-  const answers = new Map<string, Answer[]>();
+  const answers = new Map<string, SharedAnswer[]>();
   if (withCard)
     answers.set(questionId, [
       {
@@ -85,21 +93,53 @@ function setup(
         text: "A saved card",
         createdAt: "2026-10-01",
         updatedAt: "2026-10-01",
+        author: { id: "test", displayName: "Test", email: "test@example.com" },
       },
     ]);
   const roles: string[] = [];
   const requests: { query: string; variables: Record<string, string> }[] = [];
+  const topics: {
+    retroTopics: { id: string; name: string }[];
+    retroAnswerTopics: { answerId: string; topicId: string }[];
+  } = assistantGroups
+    ? {
+        retroTopics: [{ id: "topic-1", name: "Wins" }],
+        retroAnswerTopics: [{ answerId: "answer", topicId: "topic-1" }],
+      }
+    : { retroTopics: [], retroAnswerTopics: [] };
   vi.stubGlobal(
     "fetch",
     vi.fn(async (_url, options: RequestInit) => {
-      roles.push((options.headers as Record<string, string>)["x-hasura-role"] ?? "");
       const body = JSON.parse(options.body as string);
+      // The ids-only team lookup for avatar colors is left out of the role count.
+      if (!String(body.query).includes("query Team"))
+        roles.push((options.headers as Record<string, string>)["x-hasura-role"] ?? "");
+      // Avatar colors read the team once; not part of what these tests count.
+      if (body.query.includes("query Team"))
+        return Response.json({ data: { retroTeam: [{ id: "test" }, { id: "bob" }] } });
       requests.push(body);
       const record = {
         id: sessionId,
         name,
         ended,
         createdAt: "2026-10-01T00:00:00Z",
+        participants: [{ userId: "test" }],
+        improvements: withFollowUp
+          ? [
+              {
+                id: "improvement",
+                text: "Publish release notes",
+                done: false,
+                movedToSessionId: null,
+              },
+              {
+                id: "moved",
+                text: "Fix flaky deploys",
+                done: false,
+                movedToSessionId: "44444444-4444-4444-8444-444444444444",
+              },
+            ]
+          : [],
         questions: questions.map((question) => ({
           ...question,
           followUps:
@@ -129,66 +169,111 @@ function setup(
               text: body.variables.text,
               createdAt: "2026-10-01",
               updatedAt: "2026-10-01",
+              author: { id: "test", displayName: "Test", email: "test@example.com" },
             },
           ]);
         }
-        const field = body.query.includes("AddAnswer")
-          ? "insertRetroAnswers"
-          : body.query.includes("CreateSession")
-            ? "insertRetroSessions"
-            : body.query.includes("RenameSession")
-              ? "updateRetroSessions"
-              : body.query.includes("EditQuestion")
-                ? "updateRetroQuestions"
-                : "insertRetroQuestions";
-        return Response.json({ data: { [field]: { affected_rows: affected } } });
+        if (body.query.includes("EditAnswer") && affected)
+          for (const [key, list] of answers)
+            answers.set(
+              key,
+              list.map((a) =>
+                a.id === body.variables.id ? { ...a, text: body.variables.text } : a,
+              ),
+            );
+        const field = body.query.includes("AddImprovement")
+          ? "insertRetroImprovements"
+          : body.query.includes("AddAnswer")
+            ? "insertRetroAnswers"
+            : body.query.includes("EditAnswer")
+              ? "updateRetroAnswers"
+              : body.query.includes("CreateSession")
+                ? "insertRetroSessions"
+                : body.query.includes("RenameSession")
+                  ? "updateRetroSessions"
+                  : body.query.includes("EditQuestion")
+                    ? "updateRetroQuestions"
+                    : body.query.includes("DeleteSession")
+                      ? "deleteRetroSessions"
+                      : body.query.includes("DeleteImprovement")
+                        ? "deleteRetroImprovements"
+                        : body.query.includes("RevealQuestion")
+                          ? "updateRetroQuestions"
+                          : "insertRetroQuestions";
+        return Response.json({
+          data: { [field]: { affected_rows: affected, returning: [{ id: "new-session" }] } },
+        });
       }
       return failedRead || (failedSessionRead && body.query.includes("query Session("))
         ? Response.json({ errors: [{ message: "private engine details" }] })
         : Response.json({
-            data: body.query.includes("MyAnswers")
-              ? {
-                  retroAnswers: answers.get(body.variables.questionId) ?? [],
-                }
-              : body.query.includes("query QuestionBoard(")
+            data: body.query.includes("query UnfinishedImprovements")
+              ? { retroImprovements: [{ id: "old-1", text: "Fix flaky deploys" }] }
+              : body.query.includes("query ParticipantAccounts")
                 ? {
-                    retroQuestions: [
-                      {
-                        id: questionId,
-                        topics: [{ id: "keep", name: "Keep" }],
-                        answers: (answers.get(questionId) ?? []).map((answer) => ({
-                          ...answer,
-                          author: { id: "alice", displayName: "Alice", email: "alice@example.com" },
-                          assignment: { topicId: "keep" },
-                        })),
-                      },
+                    retroParticipantAccounts: [
+                      { id: "bob", displayName: "Bob", email: "bob@example.com" },
                     ],
                   }
-                : /query (QuestionFollowUps|ParticipantFollowUps)\(/.test(body.query)
-                  ? {
-                      retroQuestions: [
-                        {
-                          id: questionId,
-                          followUps: record.questions[0]?.followUps ?? [],
-                          session: { participants: [] },
-                        },
-                      ],
-                    }
-                  : {
-                      retroSessions: [
-                        record,
-                        ...(withEndedSession && body.query.includes("query Sessions")
-                          ? [
+                : body.query.includes("query QuestionTopics")
+                  ? topics
+                  : body.query.includes("QuestionAnswers")
+                    ? {
+                        retroAnswers: answers.get(body.variables.questionId) ?? [],
+                      }
+                    : body.query.includes("query QuestionBoard(")
+                      ? {
+                          retroQuestions: [
+                            {
+                              id: questionId,
+                              topics: [{ id: "keep", name: "Keep" }],
+                              answers: (answers.get(questionId) ?? []).map((answer) => ({
+                                ...answer,
+                                author: {
+                                  id: "alice",
+                                  displayName: "Alice",
+                                  email: "alice@example.com",
+                                },
+                                assignment: { topicId: "keep" },
+                              })),
+                            },
+                          ],
+                        }
+                      : /query (QuestionFollowUps|ParticipantFollowUps)\(/.test(body.query)
+                        ? {
+                            retroQuestions: [
                               {
-                                id: "33333333-3333-4333-8333-333333333333",
-                                name: "September retrospective",
-                                ended: true,
-                                createdAt: "2026-09-01T00:00:00Z",
+                                id: questionId,
+                                followUps: record.questions[0]?.followUps ?? [],
+                                session: { participants: [] },
                               },
-                            ]
-                          : []),
-                      ],
-                    },
+                            ],
+                          }
+                        : {
+                            retroSessions: [
+                              record,
+                              ...(withEndedSession && body.query.includes("query Sessions")
+                                ? [
+                                    {
+                                      id: "33333333-3333-4333-8333-333333333333",
+                                      name: "September retrospective",
+                                      ended: true,
+                                      createdAt: "2026-09-01T00:00:00Z",
+                                    },
+                                  ]
+                                : []),
+                              ...(withFollowUp && body.query.includes("query Sessions")
+                                ? [
+                                    {
+                                      id: "44444444-4444-4444-8444-444444444444",
+                                      name: "November retrospective",
+                                      ended: false,
+                                      createdAt: "2026-11-01T00:00:00Z",
+                                    },
+                                  ]
+                                : []),
+                            ],
+                          },
           });
     }),
   );
@@ -233,6 +318,7 @@ function setup(
   };
 }
 afterEach(() => {
+  assistantGroups = false;
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -246,7 +332,7 @@ describe("authorized retrospective workspace", () => {
     expect(screen.queryByText("VERIFIED ACCOUNT")).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "The approach" })).not.toBeInTheDocument();
     expect(screen.queryByRole("contentinfo")).not.toBeInTheDocument();
-    expect(screen.getByText("Facilitator view", { selector: "summary" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Facilitator" })).toHaveAttribute("aria-current");
     const signOutButton = screen.getByRole("button", { name: "Sign out" });
     expect(signOutButton).not.toBeVisible();
     expect(signOutButton).toHaveClass("popup-item");
@@ -274,250 +360,258 @@ describe("authorized retrospective workspace", () => {
 
   it.each([
     ["/workspace", false],
-    [`/sessions/${sessionId}`, false],
     ["/facilitate", true],
     [`/facilitate/${sessionId}`, true],
-    [`/facilitate/${sessionId}/questions/${questionId}`, true],
-  ] as const)("shows the current view and switches safely from %s", async (path, facilitating) => {
-    const app = setup(true, path);
-    const user = userEvent.setup();
-    const current = facilitating ? "Facilitator view" : "Participant view";
-    const other = facilitating ? "Participant view" : "Facilitator view";
-    const trigger = await screen.findByText(current, { selector: "summary" });
-    expect(trigger).toBeVisible();
-    expect(trigger.querySelector("svg.disclosure-chevron")).toHaveAttribute("aria-hidden", "true");
-    const otherOption = screen.getByRole("link", { name: other });
-    expect(otherOption).not.toBeVisible();
-    expect(otherOption).toHaveClass("popup-item");
-    expect(otherOption.closest(".popup-panel")).toHaveClass("header-menu-panel");
-    await user.click(trigger);
-    expect(screen.getByRole("link", { name: current })).toHaveAttribute("aria-current");
-    const target = screen.getByRole("link", { name: other });
-    expect(target).toBeVisible();
-    expect(target).not.toHaveAttribute("aria-current");
-    expect(target).toHaveAttribute("href", facilitating ? "/workspace" : "/facilitate");
-    await user.click(target);
-    await screen.findByRole("heading", { name: "Retrospectives", level: 1 });
-    const updated = screen.getByText(other, { selector: "summary" });
-    expect(updated).toBeVisible();
-    expect(updated).toHaveFocus();
-    expect(updated.closest("details")).not.toHaveAttribute("open");
-    expect(app.router.state.location.pathname).toBe(facilitating ? "/workspace" : "/facilitate");
-    expect(
-      app.queries
-        .getQueryCache()
-        .getAll()
-        .every((query) => query.queryKey[2] === (facilitating ? "user" : "facilitator")),
-    ).toBe(true);
-    app.queries.clear();
-  });
-
-  it.each([false, true])(
-    "keeps view options clickable through a transient focus loss (facilitating=%s)",
-    async (facilitating) => {
-      const app = setup(true, facilitating ? "/facilitate" : "/workspace");
+  ] as const)(
+    "shows the current view and switches with one click from %s",
+    async (path, facilitating) => {
+      const app = setup(true, path);
       const user = userEvent.setup();
-      const trigger = await screen.findByText(
-        facilitating ? "Facilitator view" : "Participant view",
-        { selector: "summary" },
-      );
-      await user.click(trigger);
-      // A pointer activation can blur the focused control without a new focus target.
-      // Hiding the menu here removes the link before the browser dispatches its click.
-      fireEvent.blur(trigger, { relatedTarget: null });
-      expect(trigger.closest("details")).toHaveAttribute("open");
-      const target = screen.getByRole("link", {
-        name: facilitating ? "Participant view" : "Facilitator view",
-      });
+      const current = facilitating ? "Facilitator" : "Participant";
+      const other = facilitating ? "Participant" : "Facilitator";
+      const view = await screen.findByRole("navigation", { name: "View" });
+      expect(within(view).getByRole("link", { name: current })).toHaveAttribute("aria-current");
+      const target = within(view).getByRole("link", { name: other });
       expect(target).toBeVisible();
+      expect(target).not.toHaveAttribute("aria-current");
+      expect(target).toHaveAttribute("href", facilitating ? "/workspace" : "/facilitate");
       await user.click(target);
+      await screen.findByRole("heading", { name: "Retrospectives", level: 1 });
       await waitFor(() =>
-        expect(app.router.state.location.pathname).toBe(
-          facilitating ? "/workspace" : "/facilitate",
-        ),
+        expect(
+          within(screen.getByRole("navigation", { name: "View" })).getByRole("link", {
+            name: other,
+          }),
+        ).toHaveAttribute("aria-current"),
       );
+      expect(app.router.state.location.pathname).toBe(facilitating ? "/workspace" : "/facilitate");
       expect(
-        screen.getByText(facilitating ? "Participant view" : "Facilitator view", {
-          selector: "summary",
-        }),
-      ).toBeVisible();
-      expect(trigger.closest("details")).not.toHaveAttribute("open");
+        app.queries
+          .getQueryCache()
+          .getAll()
+          .every((query) => query.queryKey[2] === (facilitating ? "user" : "facilitator")),
+      ).toBe(true);
       app.queries.clear();
     },
   );
 
-  it("dismisses the view menu with Escape, outside clicks and keyboard focus changes", async () => {
-    const app = setup(true, "/workspace");
-    const user = userEvent.setup();
-    const view = await screen.findByText("Participant view", { selector: "summary" });
-    const menu = view.closest("details");
-    await user.click(view);
-    await user.tab();
-    expect(screen.getByRole("link", { name: "Participant view" })).toHaveFocus();
-    await user.keyboard("{Escape}");
-    expect(view).toHaveFocus();
-    expect(menu).not.toHaveAttribute("open");
-    // Native summary Enter/Space activation is covered in the browser check.
-    await user.click(view);
-    expect(menu).toHaveAttribute("open");
-    await user.tab();
-    await user.tab();
-    await user.tab();
-    const account = screen.getByText("Account", { exact: true }).closest("summary");
-    expect(account).toHaveFocus();
-    expect(menu).not.toHaveAttribute("open");
-    await user.click(view);
-    await user.click(screen.getByRole("heading", { name: "Retrospectives", level: 1 }));
-    expect(menu).not.toHaveAttribute("open");
-    await user.click(view);
-    if (!account) throw new Error("Account disclosure missing");
-    await user.click(account);
-    expect(menu).not.toHaveAttribute("open");
-    expect(account.closest("details")).toHaveAttribute("open");
-    app.queries.clear();
-  });
-
-  it("labels participant-only accounts without offering a facilitator switch", async () => {
+  it("offers no view switch to participant-only accounts", async () => {
     const app = setup(false, "/workspace");
     await screen.findByRole("heading", { name: "Retrospectives", level: 1 });
-    expect(screen.getByText("Participant view", { exact: true })).toBeVisible();
-    expect(screen.getByText("Participant view", { exact: true }).closest("details")).toBeNull();
-    expect(screen.queryByText("Facilitator view", { exact: true })).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "View" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Facilitator" })).not.toBeInTheDocument();
     app.queries.clear();
   });
 
-  it("puts active retrospectives first and reveals ended ones on request", async () => {
+  it("lists active retrospectives first, then past ones, as summary cards", async () => {
     const app = setup(false, "/workspace", false, true);
-    const user = userEvent.setup();
     const active = await screen.findByRole("list", { name: "Active retrospectives" });
-    expect(within(active).getByRole("link", { name: /October retrospective/ })).toBeVisible();
-    expect(screen.getByRole("link", { name: /September retrospective/ })).not.toBeVisible();
+    const link = within(active).getByRole("link", { name: /October retrospective/ });
+    expect(link).toBeVisible();
+    const card = link.closest("li") as HTMLElement;
+    // Only facilitators get an Edit button on the card.
+    expect(within(card).queryByRole("link", { name: /^Edit/ })).toBeNull();
+    for (const stat of ["People", "Improvements"])
+      expect(within(card).getByText(stat)).toBeInTheDocument();
+    const past = screen.getByRole("list", { name: "Ended retrospectives" });
+    expect(within(past).getByRole("link", { name: /September retrospective/ })).toBeVisible();
     expect(screen.queryByRole("button", { name: "New retrospective" })).not.toBeInTheDocument();
-    const endedToggle = screen.getByText("Ended retrospectives", { exact: true });
-    expect(endedToggle.closest("summary")?.querySelector("svg.disclosure-chevron")).toHaveAttribute(
-      "aria-hidden",
-      "true",
-    );
-    await user.click(endedToggle);
-    expect(screen.getByRole("link", { name: /September retrospective/ })).toBeVisible();
-    await user.click(screen.getByText("Ended retrospectives", { exact: true }));
-    expect(screen.getByRole("link", { name: /September retrospective/ })).not.toBeVisible();
     app.queries.clear();
   });
 
-  it("opens creation on demand, preserves failed input, and restores trigger focus", async () => {
-    const app = setup(true, "/facilitate");
-    const user = userEvent.setup();
-    const trigger = await screen.findByRole("button", { name: "New retrospective" });
-    expect(screen.queryByLabelText("Retrospective name")).not.toBeInTheDocument();
-    expect(trigger).toHaveAttribute("aria-expanded", "false");
-    await user.click(trigger);
-    const input = screen.getByLabelText("Retrospective name");
-    expect(input).toHaveFocus();
-    expect(trigger).toHaveAttribute("aria-expanded", "true");
-    await user.type(input, "  A focused retrospective  ");
-    app.zeroRows();
-    await user.click(screen.getByRole("button", { name: "Create retrospective" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("This change wasn’t saved");
-    expect(input).toHaveValue("  A focused retrospective  ");
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(trigger).toHaveFocus();
-    expect(screen.queryByLabelText("Retrospective name")).not.toBeInTheDocument();
-    await user.click(trigger);
-    expect(screen.getByLabelText("Retrospective name")).toHaveValue("");
-    app.queries.clear();
-  });
-
-  it("closes the creation form after a successful explicit facilitator operation", async () => {
-    const app = setup(true, "/facilitate");
-    const user = userEvent.setup();
-    const trigger = await screen.findByRole("button", { name: "New retrospective" });
-    await user.click(trigger);
-    await user.type(screen.getByLabelText("Retrospective name"), "  Weekly reflection  ");
-    await user.click(screen.getByRole("button", { name: "Create retrospective" }));
-    await waitFor(() =>
-      expect(screen.queryByLabelText("Retrospective name")).not.toBeInTheDocument(),
-    );
-    expect(trigger).toHaveFocus();
-    expect(
-      app.requests.find((request) => request.query.includes("mutation CreateSession"))?.variables,
-    ).toEqual({ name: "Weekly reflection" });
-    expect(app.roles.every((role) => role === "facilitator")).toBe(true);
-    app.queries.clear();
-  });
-
-  it("restores an unsaved retrospective name after session reconnection", async () => {
-    const app = setup(true, "/facilitate");
-    const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "New retrospective" }));
-    await user.type(screen.getByLabelText("Retrospective name"), "Keep this retrospective draft");
-    const refresh = vi
-      .mocked(app.client.auth.refreshToken)
-      .mockRejectedValue(new TypeError("Offline"));
-    const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 1_000_000);
-    await act(async () => {
-      await app.store.refresh();
-    });
-    expect(screen.queryByLabelText("Retrospective name")).not.toBeInTheDocument();
-    now.mockRestore();
-    refresh.mockResolvedValue({ body: app.session, status: 200, headers: new Headers() });
-    await act(async () => {
-      await app.store.refresh();
-    });
-    expect(await screen.findByLabelText("Retrospective name")).toHaveValue(
-      "Keep this retrospective draft",
-    );
-    app.queries.clear();
-  });
-
-  it("summarizes question follow-ups for facilitators after ending without querying them for participants", async () => {
-    const app = setup(true, `/facilitate/${sessionId}`, false, false, undefined, true);
-    await screen.findByText("Publish release notes");
-    const summary = within(screen.getByRole("region", { name: "Follow-up summary" }));
-    expect(summary.getByText("Owner: Alice (alice@example.com)")).toBeVisible();
-    expect(summary.getByRole("link", { name: "What helped?" })).toHaveAttribute(
+  it("gives facilitators an Edit button on each card, while the card opens the board", async () => {
+    const app = setup(true, "/facilitate", false, true);
+    const active = await screen.findByRole("list", { name: "Active retrospectives" });
+    expect(within(active).getByRole("link", { name: "October retrospective" })).toHaveAttribute(
       "href",
-      `/facilitate/${sessionId}/questions/${questionId}`,
+      `/sessions/${sessionId}`,
     );
-    app.setEnded();
-    await act(async () => {
-      await app.queries.invalidateQueries();
-    });
-    expect(summary.getByText("Publish release notes")).toBeVisible();
+    expect(
+      within(active).getByRole("link", { name: "Edit October retrospective" }),
+    ).toHaveAttribute("href", `/facilitate/${sessionId}`);
+    // A retro you aren't in has no board for you yet, so its card opens setup.
+    const past = screen.getByRole("list", { name: "Ended retrospectives" });
+    expect(within(past).getByRole("link", { name: "September retrospective" })).toHaveAttribute(
+      "href",
+      "/facilitate/33333333-3333-4333-8333-333333333333",
+    );
+    expect(within(past).getByText("You're not in this one")).toBeVisible();
     app.queries.clear();
   });
-  it("does not request or render private follow-ups on the participant route", async () => {
-    const app = setup(false, `/sessions/${sessionId}`);
-    await screen.findByRole("heading", { name: "What helped?" });
-    expect(screen.queryByRole("region", { name: "Follow-up summary" })).not.toBeInTheDocument();
-    expect(app.requests.some((request) => /FollowUps/.test(request.query))).toBe(false);
+
+  it("keeps the facilitator view on the board and links the logo to that list", async () => {
+    const app = setup(
+      true,
+      `/sessions/${sessionId}`,
+      false,
+      false,
+      undefined,
+      false,
+      false,
+      "facilitator",
+    );
+    const view = await screen.findByRole("navigation", { name: "View" });
+    // On the board the switcher changes the view in place.
+    await waitFor(() =>
+      expect(within(view).getByRole("button", { name: "Facilitator" })).toHaveAttribute(
+        "aria-current",
+      ),
+    );
+    // The logo and the board's way back both lead to the facilitator list.
+    for (const link of screen.getAllByRole("link", {
+      name: /^(All retrospectives|Retrospectives)$/,
+    }))
+      expect(link).toHaveAttribute("href", "/facilitate");
     app.queries.clear();
   });
-  it("updates participant-management privacy copy when the session ends", async () => {
+
+  it("lets facilitators delete a retrospective that has questions", async () => {
     const app = setup(true, `/facilitate/${sessionId}`);
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: /^Participants/ }));
-    const activeCopy =
-      "Choose who can join this retrospective. Removing someone keeps their saved responses.";
-    expect(screen.getByText(activeCopy)).toBeVisible();
-    app.setEnded();
-    await act(async () => {
-      await app.queries.invalidateQueries();
-    });
-    expect(
-      await screen.findByText(
-        "This session has ended: anyone you add can read everyone’s cards, authors, themes and follow-ups. Removing someone keeps their saved responses.",
-      ),
-    ).toBeVisible();
-    expect(screen.queryByText(activeCopy)).not.toBeInTheDocument();
+    await screen.findByRole("heading", { name: "Edit retrospective", level: 1 });
+    await user.click(screen.getByRole("button", { name: "Delete retrospective" }));
+    const dialog = screen.getByRole("dialog", { name: "Delete this retrospective?" });
+    expect(dialog).toHaveTextContent("cannot be undone");
+    await user.click(within(dialog).getByRole("button", { name: "Delete retrospective" }));
+    await waitFor(() => expect(app.router.state.location.pathname).toBe("/facilitate"));
+    expect(app.requests.find((r) => r.query.includes("mutation DeleteSession"))?.variables).toEqual(
+      { id: sessionId },
+    );
     app.queries.clear();
   });
+
+  it("opens New retrospective as an unsaved draft; leaving creates nothing", async () => {
+    const app = setup(true, "/facilitate");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("link", { name: "New retrospective" }));
+    await waitFor(() => expect(app.router.state.location.pathname).toBe("/facilitate/new"));
+    expect(await screen.findByRole("textbox", { name: "Name" })).toHaveValue(
+      retroName(["October retrospective"]),
+    );
+    // Everyone is selected by default.
+    expect(await screen.findByRole("button", { name: /Bob/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "Deselect all" })).toBeVisible();
+    const crumbs = screen.getByRole("navigation", { name: "Breadcrumb" });
+    await user.click(within(crumbs).getByRole("link", { name: "Retrospectives" }));
+    await waitFor(() => expect(app.router.state.location.pathname).toBe("/facilitate"));
+    expect(app.requests.some((r) => r.query.includes("mutation"))).toBe(false);
+    app.queries.clear();
+  });
+
+  it("opens the board from the edit page, asking first about an unsaved question", async () => {
+    const app = setup(true, `/facilitate/${sessionId}`);
+    const user = userEvent.setup();
+    const open = await screen.findByRole("link", { name: "Open board" });
+    expect(open).toHaveAttribute("href", `/sessions/${sessionId}`);
+    await user.type(screen.getByRole("textbox", { name: "Add a question" }), "Half typed");
+    await user.click(open);
+    const dialog = await screen.findByRole("dialog", { name: "Leave without saving?" });
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(app.router.state.location.pathname).toBe(`/facilitate/${sessionId}`);
+    expect(screen.getByRole("textbox", { name: "Add a question" })).toHaveValue("Half typed");
+    await user.click(screen.getByRole("link", { name: "Open board" }));
+    await user.click(
+      within(await screen.findByRole("dialog", { name: "Leave without saving?" })).getByRole(
+        "button",
+        { name: "Leave" },
+      ),
+    );
+    await waitFor(() => expect(app.router.state.location.pathname).toBe(`/sessions/${sessionId}`));
+    expect(app.requests.some((r) => r.query.includes("mutation AddQuestion"))).toBe(false);
+    app.queries.clear();
+  });
+
+  it("opens the board straight away when nothing is unsaved", async () => {
+    const app = setup(true, `/facilitate/${sessionId}`);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("link", { name: "Open board" }));
+    await waitFor(() => expect(app.router.state.location.pathname).toBe(`/sessions/${sessionId}`));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    app.queries.clear();
+  });
+
+  it("asks before leaving a draft with changes, and stays when you cancel", async () => {
+    const app = setup(true, "/facilitate/new");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Delete question 2" }));
+    const crumbs = screen.getByRole("navigation", { name: "Breadcrumb" });
+    await user.click(within(crumbs).getByRole("link", { name: "Retrospectives" }));
+    const dialog = await screen.findByRole("dialog", { name: "Leave without saving?" });
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(app.router.state.location.pathname).toBe("/facilitate/new");
+    await user.click(within(crumbs).getByRole("link", { name: "Retrospectives" }));
+    await user.click(
+      within(await screen.findByRole("dialog", { name: "Leave without saving?" })).getByRole(
+        "button",
+        { name: "Leave" },
+      ),
+    );
+    await waitFor(() => expect(app.router.state.location.pathname).toBe("/facilitate"));
+    expect(app.requests.some((r) => r.query.includes("mutation"))).toBe(false);
+    app.queries.clear();
+  });
+
+  it("saves the draft's name, questions and people in one go, then opens the board", async () => {
+    const app = setup(true, "/facilitate/new");
+    const user = userEvent.setup();
+    await screen.findByRole("heading", { level: 1 });
+    await user.click(screen.getByRole("button", { name: "Edit question 1" }));
+    const field = screen.getByLabelText("Edit question 1", { exact: true });
+    await user.clear(field);
+    await user.type(field, "What made us proud?{Enter}");
+    await user.click(screen.getByRole("button", { name: "Delete question 2" }));
+    await user.type(screen.getByLabelText("Add a question", { exact: true }), "What next?{Enter}");
+    const name = screen.getByRole("textbox", { name: "Name" });
+    await user.clear(name);
+    await user.type(name, "Team retro{Enter}");
+    // Bob is in by default; deselecting and selecting again keeps him.
+    await user.click(await screen.findByRole("button", { name: "Deselect all" }));
+    await user.click(screen.getByRole("button", { name: "Select all" }));
+    expect(app.requests.some((r) => r.query.includes("mutation"))).toBe(false);
+    await user.click(screen.getByRole("button", { name: "Save and open board" }));
+    await waitFor(() => expect(app.router.state.location.pathname).toBe("/sessions/new-session"));
+    const mutations = app.requests.filter((r) => r.query.includes("mutation"));
+    expect(mutations.map((r) => r.variables)).toEqual([
+      { name: "Team retro" },
+      { sessionId: "new-session", text: "What made us proud?" },
+      { sessionId: "new-session", text: "What next?" },
+      // You're added to the retro you create, with the people you picked.
+      {
+        objects: [
+          { sessionId: "new-session", userId: "test" },
+          { sessionId: "new-session", userId: "bob" },
+        ],
+      },
+      // What earlier retros left unfinished comes along, marked as moved there.
+      {
+        sessionId: "new-session",
+        ids: ["old-1"],
+        copies: [{ sessionId: "new-session", text: "Fix flaky deploys" }],
+      },
+    ]);
+    app.queries.clear();
+  });
+
+  it("names new retros after the month with a running number", () => {
+    const december = new Date(2026, 11, 9);
+    expect(retroName([], december)).toBe("December retro 1");
+    expect(retroName(["December retro 1", "Old team chat"], new Date(2027, 0, 5))).toBe(
+      "January retro 2",
+    );
+    expect(retroName(["December retro 1", "January retro 2"], new Date(2027, 1, 2))).toBe(
+      "February retro 3",
+    );
+  });
+
   it("warns that ending shares cards and outcomes with enrolled participants", async () => {
     const app = setup(true, `/facilitate/${sessionId}`);
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "End session" }));
     expect(screen.getByRole("dialog")).toHaveTextContent(
-      "All enrolled participants will be able to read everyone’s cards, authors, themes and follow-ups.",
+      "Participants will also see the themes. You can still tick improvements.",
     );
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
     expect(app.requests.some((request) => request.query.includes("mutation EndSession"))).toBe(
@@ -525,92 +619,71 @@ describe("authorized retrospective workspace", () => {
     );
     app.queries.clear();
   });
-  it("shares ended-session summaries and links participants to a read-only board", async () => {
+  it("shows an ended board without a link to the old themes page", async () => {
     const app = setup(false, `/sessions/${sessionId}`, true, false, undefined, true, true);
+    expect(await screen.findByText("A saved card")).toBeVisible();
+    expect(screen.queryByRole("link", { name: /Themes/ })).toBeNull();
+    app.queries.clear();
+  });
+  it("shows a moved improvement as inactive with the retro it went to", async () => {
+    const app = setup(true, `/sessions/${sessionId}`, false, false, undefined, true);
     const user = userEvent.setup();
-    const summary = await screen.findByRole("region", { name: "Follow-up summary" });
-    expect(await within(summary).findByText("Publish release notes")).toBeVisible();
-    expect(within(summary).getByRole("link", { name: "What helped?" })).toHaveAttribute(
-      "href",
-      `/sessions/${sessionId}/questions/${questionId}`,
-    );
-    await user.click(
-      screen.getByRole("link", { name: "Explore everyone’s cards and follow-ups →" }),
-    );
-    expect(await screen.findByRole("region", { name: "Reflection board" })).toBeVisible();
-    expect(await screen.findByRole("article", { name: "Card 1 by Alice" })).toHaveTextContent(
-      "A saved card",
-    );
-    expect(await screen.findByRole("region", { name: "Follow-ups" })).toHaveTextContent(
-      "Publish release notes",
-    );
+    await user.click(await screen.findByRole("tab", { name: "Improvements" }));
+    const list = await screen.findByRole("list", { name: "Improvements" });
+    const moved = within(list).getByText("Fix flaky deploys").closest("li");
+    if (!moved) throw new Error("Missing moved item");
+    expect(within(moved).queryByRole("checkbox")).toBeNull();
+    expect(within(moved).queryByRole("button", { name: "Edit improvement" })).toBeNull();
     expect(
-      screen.queryByRole("button", {
-        name: /Drag card|Rename theme|Delete theme|Edit follow-up|Delete follow-up/,
-      }),
-    ).not.toBeInTheDocument();
-    expect(screen.queryByRole("form")).not.toBeInTheDocument();
-    expect(app.roles.every((role) => role === "user")).toBe(true);
-    expect(app.requests.some((request) => /mutation|QuestionFollowUps\(/.test(request.query))).toBe(
-      false,
-    );
-    expect(screen.getByRole("link", { name: "← Back to session" })).toHaveAttribute(
-      "href",
-      `/sessions/${sessionId}`,
-    );
+      await within(moved).findByRole("link", { name: "November retrospective" }),
+    ).toHaveAttribute("href", "/sessions/44444444-4444-4444-8444-444444444444");
     app.queries.clear();
   });
-  it("rejects participant board deep links while a session is active", async () => {
-    const app = setup(false, `/sessions/${sessionId}/questions/${questionId}`);
-    expect(await screen.findByRole("heading", { name: "Question unavailable" })).toBeVisible();
-    expect(app.requests.some((request) => /QuestionBoard\(|FollowUps\(/.test(request.query))).toBe(
-      false,
-    );
-    expect(app.roles.every((role) => role === "user")).toBe(true);
-    app.queries.clear();
-  });
-  it("loads an ended-session participant board directly", async () => {
+  it("lets facilitators add and tick improvements in a plain list", async () => {
     const app = setup(
-      false,
-      `/sessions/${sessionId}/questions/${questionId}`,
       true,
+      `/sessions/${sessionId}`,
+      false,
       false,
       undefined,
       true,
-      true,
+      false,
+      "facilitator",
     );
-    expect(await screen.findByRole("article", { name: "Card 1 by Alice" })).toBeVisible();
-    expect(await screen.findByText("Publish release notes")).toBeVisible();
-    expect(app.roles.every((role) => role === "user")).toBe(true);
-    expect(
-      screen.queryByRole("button", {
-        name: /Drag card|Rename theme|Delete theme|Edit follow-up|Delete follow-up/,
-      }),
-    ).not.toBeInTheDocument();
-    app.queries.clear();
-  });
-  it("keeps follow-up creation available on an ended facilitator board", async () => {
-    const app = setup(true, `/facilitate/${sessionId}/questions/${questionId}`);
-    await screen.findByRole("form", { name: "New follow-up" });
-    app.setEnded();
-    await act(async () => {
-      await app.queries.invalidateQueries();
-    });
-    expect(
-      await screen.findByText(/facilitators can still manage themes, grouping and follow-ups/),
-    ).toBeVisible();
-    expect(screen.getByRole("button", { name: "Add follow-up" })).not.toHaveAttribute(
-      "aria-disabled",
-      "true",
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("tab", { name: "Improvements" }));
+    const list = await screen.findByRole("list", { name: "Improvements" });
+    expect(screen.getByText("0 of 1 done")).toBeVisible();
+    // The tab counts what's on this retro's list (not what moved on).
+    expect(screen.getByRole("tab", { name: /Improvements/ })).toHaveTextContent(
+      /Improvements\s*1$/,
     );
-    expect(screen.getByRole("form", { name: "New follow-up" })).toBeVisible();
+    await user.click(within(list).getByRole("checkbox", { name: "Publish release notes" }));
+    await user.type(
+      screen.getByRole("textbox", { name: "Add an improvement" }),
+      "Ship smaller PRs{Enter}",
+    );
+    await waitFor(() =>
+      expect(app.requests.some((r) => r.query.includes("mutation AddImprovement"))).toBe(true),
+    );
+    const mutations = app.requests.filter((r) => r.query.includes("mutation"));
+    expect(mutations.map((r) => r.variables)).toEqual([
+      { id: "improvement", done: true },
+      { sessionId, text: "Ship smaller PRs" },
+    ]);
+    expect(screen.queryByRole("button", { name: "Bring over" })).toBeNull();
+    expect(screen.queryByText("Move to…")).toBeNull();
+    // Deleting: the dialog button just says Delete, and the row goes at once.
+    await user.click(
+      within(list).getByRole("button", { name: "Delete improvement: Publish release notes" }),
+    );
+    await user.click(await screen.findByRole("button", { name: "Delete" }));
+    expect(within(list).queryByText("Publish release notes")).not.toBeVisible();
     app.queries.clear();
   });
   it.each([
     [false, "/sessions/not-a-uuid", "Session unavailable"],
     [true, "/facilitate/not-a-uuid", "Session unavailable"],
-    [true, `/facilitate/not-a-uuid/questions/${questionId}`, "Session unavailable"],
-    [true, `/facilitate/${sessionId}/questions/not-a-uuid`, "Question unavailable"],
   ] as const)(
     "does not query or poll malformed route %s %s",
     async (facilitator, path, heading) => {
@@ -629,81 +702,54 @@ describe("authorized retrospective workspace", () => {
       app.queries.clear();
     },
   );
-  it.each([false, true])(
-    "retains only unsaved same-account text across JWT expiry/recovery (board=%s)",
-    async (board) => {
-      const app = setup(
-        board,
-        board ? `/facilitate/${sessionId}/questions/${questionId}` : `/sessions/${sessionId}`,
-        !board,
-      );
-      const user = userEvent.setup();
-      const label = board ? "Theme name" : "New card for question 1";
-      if (board) await user.click(await screen.findByRole("button", { name: "New theme" }));
-      await screen.findByLabelText(label, { exact: true });
-      await waitFor(() => expect(screen.getByLabelText(label, { exact: true })).toBeEnabled());
-      await user.type(screen.getByLabelText(label, { exact: true }), "Keep this unsaved thought");
-      if (board) {
-        await user.click(screen.getByRole("button", { name: "Rename theme Keep" }));
-        await user.clear(screen.getByLabelText("Rename theme Keep", { exact: true }));
-        await user.type(
-          screen.getByLabelText("Rename theme Keep", { exact: true }),
-          "Retain my rename",
-        );
-      } else {
-        await user.click(screen.getByRole("button", { name: "Edit card 1 for question 1" }));
-        await user.clear(screen.getByLabelText("Edit card 1 for question 1", { exact: true }));
-        await user.type(
-          screen.getByLabelText("Edit card 1 for question 1", { exact: true }),
-          "Retain my edited answer",
-        );
-      }
-      const refresh = vi
-        .mocked(app.client.auth.refreshToken)
-        .mockRejectedValue(new TypeError("Offline"));
-      const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 1_000_000);
-      await act(async () => {
-        await app.store.refresh();
-      });
-      expect(screen.getByText(/Workspace data is paused/)).toBeVisible();
-      expect(screen.getByRole("status", { name: "Workspace connection" })).toHaveTextContent(
-        "Live updates are paused",
-      );
-      expect(screen.getByRole("status", { name: "Workspace connection" })).not.toHaveTextContent(
-        "changes appear automatically",
-      );
-      expect(app.queries.getQueryCache().getAll()).toHaveLength(0);
-      expect(screen.queryByLabelText(label, { exact: true })).not.toBeInTheDocument();
-      now.mockRestore();
-      refresh.mockResolvedValue({ body: app.session, status: 200, headers: new Headers() });
-      await act(async () => {
-        await app.store.refresh();
-      });
-      expect(await screen.findByLabelText(label, { exact: true })).toHaveValue(
-        "Keep this unsaved thought",
-      );
-      expect(screen.getByRole("status", { name: "Workspace connection" })).toHaveTextContent(
-        "Live updates · changes appear automatically",
-      );
-      if (board)
-        expect(screen.getByLabelText("Rename theme Keep", { exact: true })).toHaveValue(
-          "Retain my rename",
-        );
-      else
-        expect(
-          await screen.findByLabelText("Edit card 1 for question 1", { exact: true }),
-        ).toHaveValue("Retain my edited answer");
-      app.queries.clear();
-    },
-  );
-  it("clears private role caches on route switches and discards drafts on account/role changes", async () => {
-    const app = setup(true, `/facilitate/${sessionId}/questions/${questionId}`);
+  it("retains only unsaved same-account text across JWT expiry/recovery", async () => {
+    const app = setup(true, `/facilitate/${sessionId}`);
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "New theme" }));
-    await user.type(await screen.findByLabelText("Theme name"), "Private facilitator draft");
+    const label = "Add a question";
+    await waitFor(() => expect(screen.getByLabelText(label, { exact: true })).toBeEnabled());
+    await user.type(screen.getByLabelText(label, { exact: true }), "Keep this unsaved thought");
+    await user.click(screen.getByRole("button", { name: "Edit question 1" }));
+    await user.clear(screen.getByLabelText("Edit question 1", { exact: true }));
+    await user.type(screen.getByLabelText("Edit question 1", { exact: true }), "Retain my edit");
+    const refresh = vi
+      .mocked(app.client.auth.refreshToken)
+      .mockRejectedValue(new TypeError("Offline"));
+    const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 1_000_000);
     await act(async () => {
-      await app.router.navigate({ to: "/workspace" });
+      await app.store.refresh();
     });
+    expect(screen.getByText(/Workspace data is paused/)).toBeVisible();
+    expect(screen.getByRole("status", { name: "Workspace connection" })).toHaveTextContent(
+      "Live updates are paused",
+    );
+    expect(app.queries.getQueryCache().getAll()).toHaveLength(0);
+    expect(screen.queryByLabelText(label, { exact: true })).not.toBeInTheDocument();
+    now.mockRestore();
+    refresh.mockResolvedValue({ body: app.session, status: 200, headers: new Headers() });
+    await act(async () => {
+      await app.store.refresh();
+    });
+    expect(await screen.findByLabelText(label, { exact: true })).toHaveValue(
+      "Keep this unsaved thought",
+    );
+    // Back online, the quiet state shows no connection line at all.
+    expect(screen.queryByRole("status", { name: "Workspace connection" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Edit question 1" }));
+    expect(screen.getByLabelText("Edit question 1", { exact: true })).toHaveValue("Retain my edit");
+    app.queries.clear();
+  });
+  it("clears private role caches on route switches and discards drafts on account/role changes", async () => {
+    const app = setup(true, `/facilitate/${sessionId}`);
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("Add a question"), "Private facilitator draft");
+    // The unsaved question asks first; leaving drops it.
+    void app.router.navigate({ to: "/workspace" });
+    await user.click(
+      within(await screen.findByRole("dialog", { name: "Leave without saving?" })).getByRole(
+        "button",
+        { name: "Leave" },
+      ),
+    );
     await screen.findByRole("heading", { name: "Retrospectives" });
     expect(
       app.queries
@@ -713,13 +759,12 @@ describe("authorized retrospective workspace", () => {
     ).toBe(true);
     await act(async () => {
       await app.router.navigate({
-        to: "/facilitate/$sessionId/questions/$questionId",
-        params: { sessionId, questionId },
+        to: "/facilitate/$sessionId",
+        params: { sessionId },
       });
     });
-    await user.click(await screen.findByRole("button", { name: "New theme" }));
-    expect(await screen.findByLabelText("Theme name")).toHaveValue("");
-    await user.type(screen.getByLabelText("Theme name"), "Never for the next account");
+    expect(await screen.findByLabelText("Add a question")).toHaveValue("");
+    await user.type(screen.getByLabelText("Add a question"), "Never for the next account");
     const other = structuredClone(app.session);
     if (other.user) {
       other.user.id = "second";
@@ -728,8 +773,7 @@ describe("authorized retrospective workspace", () => {
     await act(async () => {
       app.client.sessionStorage.set(other);
     });
-    await user.click(await screen.findByRole("button", { name: "New theme" }));
-    expect(await screen.findByLabelText("Theme name")).toHaveValue("");
+    expect(await screen.findByLabelText("Add a question")).toHaveValue("");
     expect(
       app.queries
         .getQueryCache()
@@ -741,7 +785,7 @@ describe("authorized retrospective workspace", () => {
       app.client.sessionStorage.set(other);
     });
     await screen.findByRole("heading", { name: "Retrospectives" });
-    expect(screen.queryByLabelText("Theme name")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Add a question")).not.toBeInTheDocument();
     expect(
       app.queries
         .getQueryCache()
@@ -763,75 +807,35 @@ describe("authorized retrospective workspace", () => {
     expect(app.roles.every((role) => role === "user")).toBe(true);
     app.queries.clear();
   });
-  it("redirects participant board deep links before issuing any board request", async () => {
-    const app = setup(false, `/facilitate/${sessionId}/questions/${questionId}`);
-    await screen.findByRole("heading", { name: "Retrospectives", level: 1 });
-    expect(app.requests.some((request) => request.query.includes("query QuestionBoard"))).toBe(
-      false,
-    );
-    expect(app.roles.every((role) => role === "user")).toBe(true);
-    app.queries.clear();
-  });
-  it("keeps the mounted board, focused control and topic drafts through session refetch failure and recovery", async () => {
-    const app = setup(true, `/facilitate/${sessionId}/questions/${questionId}`);
-    const user = userEvent.setup();
-    const board = await screen.findByRole("region", { name: "Reflection board" });
-    await user.click(screen.getByRole("button", { name: "New theme" }));
-    await user.type(screen.getByLabelText("Theme name"), "My new theme draft");
-    await user.click(screen.getByRole("button", { name: "Rename theme Keep" }));
-    const rename = screen.getByLabelText("Rename theme Keep", { exact: true });
-    await user.clear(rename);
-    await user.type(rename, "My rename draft");
-    expect(rename).toHaveFocus();
-
-    app.setSessionReadError(true);
-    await act(async () => {
-      await app.queries.invalidateQueries();
-    });
-    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn’t load this workspace");
-    expect(screen.getByRole("region", { name: "Reflection board" })).toBe(board);
-    expect(screen.getByLabelText("Theme name")).toHaveValue("My new theme draft");
-    expect(rename).toHaveValue("My rename draft");
-    expect(rename).toHaveFocus();
-    expect(screen.queryByText("private engine details")).not.toBeInTheDocument();
-
-    app.setSessionReadError(false);
-    await act(async () => {
-      await app.queries.invalidateQueries();
-    });
-    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
-    expect(screen.getByRole("region", { name: "Reflection board" })).toBe(board);
-    expect(screen.getByLabelText("Theme name")).toHaveValue("My new theme draft");
-    expect(rename).toHaveValue("My rename draft");
-    expect(rename).toHaveFocus();
-    expect(app.roles.every((role) => role === "facilitator")).toBe(true);
-    app.queries.clear();
-  });
   it("places named icon actions beside titles and keeps editing and confirmation focus predictable", async () => {
     const app = setup(true, `/facilitate/${sessionId}`),
       user = userEvent.setup();
-    const heading = await screen.findByRole("heading", { name: "October retrospective", level: 1 });
+    const heading = await screen.findByRole("heading", { name: "Edit retrospective", level: 1 });
     const sessionActions = screen.getByRole("group", { name: "Session actions" });
-    expect(sessionActions.parentElement).toContainElement(heading);
-    for (const name of ["Rename session", "End session"]) {
+    expect(sessionActions.closest(".setup-header")).toContainElement(heading);
+    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("October retrospective");
+    expect(
+      within(screen.getByRole("navigation", { name: "Breadcrumb" })).getByText(
+        "October retrospective",
+      ),
+    ).toHaveAttribute("aria-current", "page");
+    for (const name of ["End session", "Delete retrospective"]) {
       const button = within(sessionActions).getByRole("button", { name });
-      expect(button).toHaveAttribute("title", name);
+      expect(button).toHaveAttribute("data-tooltip", name);
       expect(within(button).getByText(name)).toHaveClass("sr-only");
     }
     const questionHeading = screen.getByRole("heading", { name: "What helped?" });
     const questionActions = screen.getByRole("group", { name: "Actions for question 1" });
     expect(questionActions.parentElement).toContainElement(questionHeading);
-    expect(
-      within(questionActions).getByRole("link", { name: "Open board for question 1" }),
-    ).toHaveTextContent("Open board");
-    await user.click(within(sessionActions).getByRole("button", { name: "Rename session" }));
-    expect(screen.getByLabelText("Rename session", { exact: true })).toHaveFocus();
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(heading).toHaveFocus();
+    expect(within(questionActions).queryByRole("link")).toBeNull();
+    // Escape in the name puts the saved name back without saving.
+    await user.type(screen.getByRole("textbox", { name: "Name" }), " draft{Escape}");
+    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("October retrospective");
+    // Questions edit in place; Escape backs out like Cancel.
     await user.click(within(questionActions).getByRole("button", { name: "Edit question 1" }));
     expect(screen.getByLabelText("Edit question 1", { exact: true })).toHaveFocus();
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(questionHeading).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("heading", { name: "What helped?" })).toHaveFocus();
     const end = within(sessionActions).getByRole("button", { name: "End session" });
     await user.click(end);
     const dialog = screen.getByRole("dialog", { name: "End this retrospective?" });
@@ -845,20 +849,10 @@ describe("authorized retrospective workspace", () => {
   it("sends explicit facilitator operations, validates text, and preserves dirty drafts across refetch/closure", async () => {
     const user = userEvent.setup();
     const app = setup(true, `/facilitate/${sessionId}`);
-    await screen.findByRole("heading", { name: "October retrospective", level: 1 });
-    await user.click(screen.getByRole("button", { name: "Rename session" }));
-    await user.clear(screen.getByLabelText("Rename session", { exact: true }));
-    await user.type(
-      screen.getByLabelText("Rename session", { exact: true }),
-      "  New conversation  ",
-    );
-    await user.click(screen.getByRole("button", { name: "Save name" }));
-    expect(
-      await screen.findByRole("heading", { name: "New conversation", level: 1 }),
-    ).toBeVisible();
-    await waitFor(() =>
-      expect(screen.getByRole("heading", { name: "New conversation", level: 1 })).toHaveFocus(),
-    );
+    await screen.findByRole("heading", { name: "Edit retrospective", level: 1 });
+    const nameField = screen.getByRole("textbox", { name: "Name" });
+    await user.clear(nameField);
+    await user.type(nameField, "  New conversation  {Enter}");
     expect(
       app.requests.find((request) => request.query.includes("mutation RenameSession"))?.variables,
     ).toEqual({ id: sessionId, name: "New conversation" });
@@ -866,13 +860,16 @@ describe("authorized retrospective workspace", () => {
     const editor = screen.getByLabelText("Edit question 1", { exact: true });
     await user.clear(editor);
     await user.type(editor, "My unsaved question");
-    await user.type(screen.getByLabelText("New question", { exact: true }), "New unsaved question");
+    await user.type(
+      screen.getByLabelText("Add a question", { exact: true }),
+      "New unsaved question",
+    );
     await act(async () => {
       await app.queries.invalidateQueries();
     });
     expect(editor).toHaveValue("My unsaved question");
     app.zeroRows();
-    await user.click(screen.getByRole("button", { name: "Save question" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("This change wasn’t saved");
     expect(editor).toHaveValue("My unsaved question");
     app.failRead();
@@ -890,7 +887,7 @@ describe("authorized retrospective workspace", () => {
     await screen.findByRole("heading", { name: "What helped?" });
     await user.click(screen.getByRole("button", { name: "Edit question 1" }));
     await user.type(screen.getByLabelText("Edit question 1", { exact: true }), " unsaved");
-    await user.type(screen.getByLabelText("New question", { exact: true }), "New draft");
+    await user.type(screen.getByLabelText("Add a question", { exact: true }), "New draft");
     app.setEnded();
     await act(async () => {
       await app.queries.invalidateQueries();
@@ -901,310 +898,287 @@ describe("authorized retrospective workspace", () => {
     expect(screen.getByLabelText("Edit question 1", { exact: true })).toHaveValue(
       "What helped? unsaved",
     );
-    expect(screen.getByLabelText("New question", { exact: true })).toHaveValue("New draft");
-    expect(screen.getByLabelText("New question", { exact: true })).toBeDisabled();
+    expect(screen.getByLabelText("Add a question", { exact: true })).toHaveValue("New draft");
+    expect(screen.getByLabelText("Add a question", { exact: true })).toBeDisabled();
     expect(screen.getByText(/permanently read-only/)).toBeVisible();
     expect(screen.queryByRole("button", { name: "End session" })).not.toBeInTheDocument();
     app.queries.clear();
   });
 });
 
-describe("focused participant questions", () => {
-  async function composer(number: number) {
-    const input = await screen.findByLabelText(`New card for question ${number}`, { exact: true });
-    await waitFor(() => expect(input).toBeEnabled());
-    return input;
-  }
-  it("shows one question at a time and keeps new and edited drafts when navigating", async () => {
+describe("participant board", () => {
+  const yourCard = async () => (await screen.findAllByRole("article", { name: "Your card" }))[0];
+  it("locks your cards when the retrospective ends", async () => {
     const app = setup(false, `/sessions/${sessionId}`, true, false, reflectionQuestions);
-    const user = userEvent.setup();
-    await screen.findByRole("heading", { name: "What helped?", level: 2 });
-    expect(screen.queryByRole("heading", { name: "What got in the way?" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
-    expect(
-      app.requests
-        .filter((r) => r.query.includes("query MyAnswers"))
-        .map((r) => r.variables.questionId),
-    ).toEqual([questionId]);
-    await user.type(await composer(1), "First unsaved thought");
-    await user.click(screen.getByRole("button", { name: "Edit card 1 for question 1" }));
-    await user.clear(screen.getByLabelText("Edit card 1 for question 1", { exact: true }));
-    await user.type(
-      screen.getByLabelText("Edit card 1 for question 1", { exact: true }),
-      "An unsaved edit",
-    );
-    await user.click(screen.getByRole("button", { name: "Next" }));
-    const second = await screen.findByRole("heading", { name: "What got in the way?", level: 2 });
-    expect(second).toHaveFocus();
-    expect(
-      screen.queryByRole("heading", { name: "What helped?", level: 2 }),
-    ).not.toBeInTheDocument();
-    expect(screen.getByText("Question 2 of 3", { selector: "summary" })).toBeVisible();
-    await user.type(await composer(2), "Second unsaved thought");
-    await user.click(screen.getByRole("button", { name: "Previous" }));
-    expect(await screen.findByLabelText("New card for question 1", { exact: true })).toHaveValue(
-      "First unsaved thought",
-    );
-    expect(screen.getByLabelText("Edit card 1 for question 1", { exact: true })).toHaveValue(
-      "An unsaved edit",
-    );
-    expect(screen.getByText("A saved card")).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Next" }));
-    expect(await screen.findByLabelText("New card for question 2", { exact: true })).toHaveValue(
-      "Second unsaved thought",
-    );
-    expect(app.requests.some((r) => r.query.includes("mutation"))).toBe(false);
-    app.queries.clear();
-  });
-
-  it("jumps using the shared question chooser and supports browser history", async () => {
-    const app = setup(false, `/sessions/${sessionId}`, false, false, reflectionQuestions);
-    const user = userEvent.setup();
-    const chooser = await screen.findByText("Question 1 of 3", { selector: "summary" });
-    await user.click(chooser);
-    fireEvent.blur(chooser, { relatedTarget: null });
-    expect(chooser.closest("details")).toHaveAttribute("open");
-    const list = screen.getByRole("list", { name: "Questions" });
-    expect(list.closest(".popup-panel")).toBeVisible();
-    expect(
-      within(list)
-        .getAllByRole("button")
-        .filter((option) => option.hasAttribute("aria-current")),
-    ).toHaveLength(1);
-    const third = within(list).getByRole("button", { name: /3\.\s*What should we try next/ });
-    expect(third).toHaveClass("popup-item");
-    await user.click(third);
-    expect(
-      await screen.findByRole("heading", { name: "What should we try next?", level: 2 }),
-    ).toHaveFocus();
-    expect(
-      screen.getByText("Question 3 of 3", { selector: "summary" }).closest("details"),
-    ).not.toHaveAttribute("open");
-    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
-    expect(app.router.state.location.search).toEqual({ question: reflectionQuestions[2].id });
-    await act(async () => {
-      app.router.history.back();
-    });
-    expect(await screen.findByRole("heading", { name: "What helped?", level: 2 })).toHaveFocus();
-    await act(async () => {
-      app.router.history.forward();
-    });
-    expect(
-      await screen.findByRole("heading", { name: "What should we try next?", level: 2 }),
-    ).toBeVisible();
-    app.queries.clear();
-  });
-
-  it("selects every question by clicking its label and retains drafts", async () => {
-    const app = setup(false, `/sessions/${sessionId}`, false, false, reflectionQuestions);
-    const user = userEvent.setup();
-    await user.type(await composer(1), "Retain this chooser draft");
-    for (const index of [1, 2, 0]) {
-      await user.click(screen.getByText(/Question \d of 3/, { selector: "summary" }));
-      const list = screen.getByRole("list", { name: "Questions" });
-      const question = reflectionQuestions[index];
-      if (!question) throw new Error("Missing test question");
-      const label = within(list).getByText(question.text, { exact: true });
-      await user.hover(label);
-      await user.click(label);
-      expect(await screen.findByRole("heading", { name: question.text, level: 2 })).toHaveFocus();
-      expect(app.router.state.location.search).toEqual({ question: question.id });
-      expect(
-        screen.getByText(`Question ${index + 1} of 3`, { selector: "summary" }).closest("details"),
-      ).not.toHaveAttribute("open");
-    }
-    expect(await composer(1)).toHaveValue("Retain this chooser draft");
-    app.queries.clear();
-  });
-
-  it("selects a question with the keyboard and dismisses when reselecting the current one", async () => {
-    const app = setup(false, `/sessions/${sessionId}`, false, false, reflectionQuestions);
-    const user = userEvent.setup();
-    const chooser = await screen.findByText("Question 1 of 3", { selector: "summary" });
-    await user.click(chooser);
-    await user.tab();
-    await user.tab();
-    const second = within(screen.getByRole("list", { name: "Questions" })).getByRole("button", {
-      name: /2\.\s*What got in the way/,
-    });
-    expect(second).toHaveFocus();
-    await user.keyboard("{Enter}");
-    expect(
-      await screen.findByRole("heading", { name: "What got in the way?", level: 2 }),
-    ).toHaveFocus();
-    const updated = screen.getByText("Question 2 of 3", { selector: "summary" });
-    expect(updated.closest("details")).not.toHaveAttribute("open");
-    await user.click(updated);
-    await user.click(
-      within(screen.getByRole("list", { name: "Questions" })).getByRole("button", {
-        name: /2\.\s*What got in the way/,
-      }),
-    );
-    expect(updated.closest("details")).not.toHaveAttribute("open");
-    expect(updated).toHaveFocus();
-    expect(app.router.state.location.search).toEqual({ question: reflectionQuestions[1].id });
-    app.queries.clear();
-  });
-
-  it("saves individual cards without auto-advancing and blocks navigation during a save", async () => {
-    const app = setup(false, `/sessions/${sessionId}`, false, false, reflectionQuestions);
-    const user = userEvent.setup();
-    const input = await screen.findByLabelText("New card for question 1", { exact: true });
-    await waitFor(() => expect(input).toBeEnabled());
-    await user.type(input, "One saved thought");
-    const release = app.holdMutations();
-    await user.click(screen.getByRole("button", { name: "Add card to question 1" }));
-    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
-    await user.click(screen.getByText("Question 1 of 3", { selector: "summary" }));
-    const option = within(screen.getByRole("list", { name: "Questions" })).getByRole("button", {
-      name: /2\.\s*What got in the way/,
-    });
-    expect(option).toBeDisabled();
-    await user.click(option);
-    expect(app.router.state.location.search).toEqual({});
-    await act(async () => {
-      release();
-    });
-    expect(await screen.findByText("One saved thought")).toBeVisible();
-    expect(screen.getByRole("heading", { name: "What helped?", level: 2 })).toBeVisible();
-    await waitFor(() => expect(screen.getByRole("button", { name: "Next" })).toBeEnabled());
-    await user.click(screen.getByRole("button", { name: "Next" }));
-    await user.click(await screen.findByRole("button", { name: "Previous" }));
-    expect(await screen.findByText("One saved thought")).toBeVisible();
-    expect(app.roles.every((role) => role === "user")).toBe(true);
-    app.queries.clear();
-  });
-
-  it("restores the selected question and its drafts after reconnection", async () => {
-    const app = setup(
-      false,
-      `/sessions/${sessionId}?question=${reflectionQuestions[1].id}`,
-      false,
-      false,
-      reflectionQuestions,
-    );
-    const user = userEvent.setup();
-    await user.type(await composer(2), "Keep this second-question draft");
-    const refresh = vi
-      .mocked(app.client.auth.refreshToken)
-      .mockRejectedValue(new TypeError("Offline"));
-    const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 1_000_000);
-    await act(async () => {
-      await app.store.refresh();
-    });
-    expect(
-      screen.queryByLabelText("New card for question 2", { exact: true }),
-    ).not.toBeInTheDocument();
-    now.mockRestore();
-    refresh.mockResolvedValue({ body: app.session, status: 200, headers: new Headers() });
-    await act(async () => {
-      await app.store.refresh();
-    });
-    expect(await screen.findByLabelText("New card for question 2", { exact: true })).toHaveValue(
-      "Keep this second-question draft",
-    );
-    expect(screen.getByText("Question 2 of 3", { selector: "summary" })).toBeVisible();
-    app.queries.clear();
-  });
-
-  it("keeps question identity through live updates and falls back safely if it is removed", async () => {
-    const app = setup(
-      false,
-      `/sessions/${sessionId}?question=${reflectionQuestions[1].id}`,
-      false,
-      false,
-      reflectionQuestions,
-    );
-    const user = userEvent.setup();
-    const input = await composer(2);
-    await user.type(input, "An undisturbed draft");
-    app.setQuestions([reflectionQuestions[2], reflectionQuestions[0], reflectionQuestions[1]]);
-    await act(async () => {
-      await app.queries.invalidateQueries();
-    });
-    await waitFor(() =>
-      expect(screen.getByText("Question 3 of 3", { selector: "summary" })).toBeVisible(),
-    );
-    expect(input).toHaveValue("An undisturbed draft");
-    expect(input).toHaveFocus();
-    app.setQuestions([reflectionQuestions[2], reflectionQuestions[0]]);
-    await act(async () => {
-      await app.queries.invalidateQueries();
-    });
-    expect(
-      await screen.findByRole("heading", { name: "What should we try next?", level: 2 }),
-    ).toBeVisible();
-    expect(screen.getByText(/That question is no longer available/)).toBeVisible();
-    expect(screen.getByText("Question 1 of 2", { selector: "summary" })).toBeVisible();
-    app.setQuestions([]);
-    await act(async () => {
-      await app.queries.invalidateQueries();
-    });
-    expect(await screen.findByRole("heading", { name: "No questions yet" })).toHaveFocus();
-    expect(
-      screen.queryByRole("navigation", { name: "Question navigation" }),
-    ).not.toBeInTheDocument();
-    app.queries.clear();
-  });
-
-  it("retains hidden drafts as read-only when the retrospective ends", async () => {
-    const app = setup(false, `/sessions/${sessionId}`, false, false, reflectionQuestions);
-    const user = userEvent.setup();
-    await user.type(await composer(1), "First draft before closure");
-    await user.click(screen.getByRole("button", { name: "Next" }));
-    await user.type(await composer(2), "Second draft before closure");
+    await yourCard();
     app.setEnded();
     await act(async () => {
       await app.queries.invalidateQueries();
     });
     await waitFor(() =>
-      expect(screen.getByLabelText("New card for question 2", { exact: true })).toBeDisabled(),
+      expect(screen.queryByRole("textbox", { name: "Your answer" })).not.toBeInTheDocument(),
     );
-    await user.click(screen.getByRole("button", { name: "Previous" }));
-    const first = await screen.findByLabelText("New card for question 1", { exact: true });
-    expect(first).toHaveValue("First draft before closure");
-    expect(first).toBeDisabled();
-    expect(screen.getByText("Read-only", { exact: true })).toBeVisible();
+    expect(screen.getByText("A saved card")).toBeVisible();
+    expect(screen.getByText("Ended", { exact: true })).toBeVisible();
     app.queries.clear();
   });
 
-  it("never queries an unknown question from a shared URL", async () => {
-    const unknown = "99999999-9999-4999-8999-999999999999";
-    const app = setup(
-      false,
-      `/sessions/${sessionId}?question=${unknown}`,
-      false,
-      false,
-      reflectionQuestions,
-    );
-    await screen.findByRole("heading", { name: "What helped?", level: 2 });
-    await screen.findByLabelText("New card for question 1", { exact: true });
-    expect(screen.getByText(/That question is no longer available/)).toBeVisible();
-    expect(
-      app.requests
-        .filter((r) => r.query.includes("query MyAnswers"))
-        .every((r) => r.variables.questionId === questionId),
-    ).toBe(true);
+  it("shows an empty board when there are no questions", async () => {
+    const app = setup(false, `/sessions/${sessionId}`, false, false, []);
+    expect(await screen.findByRole("heading", { name: "No questions yet" })).toBeVisible();
     app.queries.clear();
   });
 
-  it("handles a single question without a misleading next step", async () => {
-    const app = setup(false, `/sessions/${sessionId}`);
-    await screen.findByText("Question 1 of 1", { selector: "summary" });
-    expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
-    app.queries.clear();
-  });
-
-  it("leaves the facilitator question overview unchanged", async () => {
+  it("keeps the facilitator setup to questions, with Save leading to the board", async () => {
     const app = setup(true, `/facilitate/${sessionId}`, false, false, reflectionQuestions);
     for (const question of reflectionQuestions)
       expect(await screen.findByRole("heading", { name: question.text })).toBeVisible();
-    expect(screen.getAllByRole("link", { name: /Open board for question/ })).toHaveLength(3);
+    expect(screen.queryAllByRole("link", { name: /Open board for question/ })).toHaveLength(0);
+    // A saved retro's board is one click away from its setup.
+    expect(screen.getByRole("link", { name: "Open board" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Save and open board" })).toBeVisible();
     expect(
       screen.queryByRole("navigation", { name: "Question navigation" }),
     ).not.toBeInTheDocument();
-    expect(app.requests.some((r) => r.query.includes("query MyAnswers"))).toBe(false);
+    expect(app.requests.some((r) => r.query.includes("query QuestionAnswers"))).toBe(false);
+    app.queries.clear();
+  });
+});
+
+describe("wall board", () => {
+  it("shows a tab per question, groups cards by person, and adds cards from the bottom input", async () => {
+    const app = setup(false, `/sessions/${sessionId}`, true, false, reflectionQuestions);
+    const user = userEvent.setup();
+    const tabs = await screen.findByRole("tablist", { name: "Questions" });
+    expect(within(tabs).getAllByRole("tab")).toHaveLength(reflectionQuestions.length + 1);
+    expect(within(tabs).getByRole("tab", { name: "Improvements" })).toBeVisible();
+    const mine = await screen.findByRole("region", { name: "Your cards" });
+    expect(within(mine).getByText("A saved card")).toBeVisible();
+    const input = screen.getByRole("textbox", { name: "Your answer" });
+    await user.type(input, "Second thought{Enter}");
+    await waitFor(() => expect(within(mine).getByText("Second thought")).toBeVisible());
+    expect(within(mine).getAllByRole("article", { name: "Your card" })).toHaveLength(2);
+    expect(input).toHaveValue("");
+    // Shift+Enter is a new line, not a send.
+    await user.type(input, "line one{Shift>}{Enter}{/Shift}line two");
+    expect(input).toHaveValue("line one\nline two");
+    expect(
+      app.requests.filter((r) => r.query.includes("mutation AddAnswer")).map((r) => r.variables),
+    ).toEqual([{ questionId: reflectionQuestions[0]?.id, text: "Second thought" }]);
+    // Another tab shows that question's wall.
+    await user.click(
+      within(tabs).getByRole("tab", { name: new RegExp(reflectionQuestions[1]?.text ?? "") }),
+    );
+    expect(
+      await screen.findByRole("heading", { name: reflectionQuestions[1]?.text, level: 2 }),
+    ).toBeVisible();
+    app.queries.clear();
+  });
+
+  it("asks with the question in the input and keeps grouping away from participants", async () => {
+    const app = setup(false, `/sessions/${sessionId}`, true, false, reflectionQuestions);
+    expect(await screen.findByRole("textbox", { name: "Your answer" })).toHaveAttribute(
+      "placeholder",
+      "What helped…",
+    );
+    await screen.findByRole("region", { name: "Your cards" });
+    expect(screen.queryByRole("button", { name: /Group/ })).toBeNull();
+    expect(app.requests.some((r) => r.query.includes("QuestionTopics"))).toBe(false);
+    app.queries.clear();
+  });
+
+  it("shows the assistant's groups to facilitators by topic", async () => {
+    assistantGroups = true;
+    const app = setup(
+      true,
+      `/sessions/${sessionId}`,
+      true,
+      false,
+      reflectionQuestions,
+      false,
+      false,
+      "facilitator",
+    );
+    const user = userEvent.setup();
+    expect(screen.queryByRole("button", { name: "Group answers" })).toBeNull();
+    const group = await screen.findByRole("region", { name: "Wins" });
+    expect(within(group).getByText("A saved card")).toBeVisible();
+    expect(within(group).getByRole("combobox", { name: "Move to group" })).toHaveValue("topic-1");
+    // A group's title goes to the improvements in one click.
+    await user.click(within(group).getByRole("button", { name: "Add to improvements" }));
+    await waitFor(() =>
+      expect(
+        app.requests.find((r) => r.query.includes("mutation AddImprovement"))?.variables,
+      ).toEqual({ sessionId, text: "Wins" }),
+    );
+    expect(within(group).getByRole("button", { name: "In improvements" })).toBeDisabled();
+    // Dragging a grouped card onto the question title (outside every group)
+    // takes it out of its group, with a hint while it's there.
+    const store = new Map<string, string>();
+    const dataTransfer = {
+      types: ["application/x-retro-answer"],
+      setData: (type: string, value: string) => store.set(type, value),
+      getData: (type: string) => store.get(type) ?? "",
+      effectAllowed: "move",
+      dropEffect: "move",
+    };
+    const outside = screen.getByRole("heading", { name: "What helped?" });
+    fireEvent.dragStart(within(group).getByText("A saved card"), { dataTransfer });
+    fireEvent.dragOver(outside, { dataTransfer });
+    // The pinned zones show while dragging; Not grouped lights up off a group.
+    expect(await screen.findByRole("region", { name: "New group" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Not grouped" })).toHaveClass("drop-over");
+    // No "drag ended" signal: the drop alone clears the hint.
+    fireEvent.drop(outside, { dataTransfer });
+    await waitFor(() =>
+      expect(app.requests.some((r) => r.query.includes("mutation TakeOut"))).toBe(true),
+    );
+    expect(screen.queryByRole("region", { name: "Not grouped" })).toBeNull();
+    app.requests.length = 0;
+    // Taking a card out of its group sends it back to Not grouped yet.
+    await user.selectOptions(
+      within(group).getByRole("combobox", { name: "Move to group" }),
+      "Not grouped",
+    );
+    await waitFor(() =>
+      expect(
+        app.requests.find((r) => r.query.includes("mutation TakeOut"))?.variables,
+      ).toMatchObject({ answerId: expect.any(String) }),
+    );
+    // Grouped shows topics only: no person/topic switch.
+    expect(screen.queryByRole("button", { name: "By person" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Your cards" })).toBeNull();
+    app.queries.clear();
+  });
+
+  it("shows short tabs and an empty screen before anyone answers", async () => {
+    const app = setup(false, `/sessions/${sessionId}`, false, false, reflectionQuestions);
+    const tabs = await screen.findByRole("tablist", { name: "Questions" });
+    const first = within(tabs).getAllByRole("tab")[0] as HTMLElement;
+    expect(first).toHaveTextContent(/^Question 1/);
+    expect(first).toHaveAttribute("title", reflectionQuestions[0]?.text);
+    // Before the reveal a participant waits instead of seeing others' cards.
+    expect(await screen.findByText("Write your answers below")).toBeVisible();
+    expect(screen.getByText(/Only you can see your cards/)).toBeVisible();
+    app.queries.clear();
+  });
+
+  it("lets the facilitator reveal a question's answers", async () => {
+    const app = setup(
+      true,
+      `/sessions/${sessionId}`,
+      true,
+      false,
+      reflectionQuestions,
+      false,
+      false,
+      "facilitator",
+    );
+    const user = userEvent.setup();
+    expect(await screen.findByText("A saved card")).toBeVisible();
+    expect(screen.queryByText("Waiting for everyone")).toBeNull();
+    // One click on the switch, no pop-up; a second click hides them again.
+    const toggle = screen.getByRole("switch", { name: "Reveal answers" });
+    expect(toggle).not.toBeChecked();
+    await user.click(toggle);
+    expect(toggle).toBeChecked();
+    await waitFor(() =>
+      expect(
+        app.requests.find((r) => r.query.includes("mutation RevealQuestion"))?.variables,
+      ).toEqual({ id: reflectionQuestions[0]?.id, revealed: true }),
+    );
+  });
+
+  it("edits and deletes your own cards in place", async () => {
+    const app = setup(false, `/sessions/${sessionId}`, true);
+    const user = userEvent.setup();
+    const card = await screen.findByRole("article", { name: "Your card" });
+    expect(within(card).queryByRole("button", { name: /Vote/ })).toBeNull();
+    await user.click(within(card).getByRole("button", { name: "Edit card" }));
+    const edit = within(card).getByRole("textbox", { name: "Edit your card" });
+    expect(edit).toHaveFocus();
+    await user.clear(edit);
+    await user.type(edit, "Edited card{Enter}");
+    await waitFor(() => expect(within(card).getByText("Edited card")).toBeVisible());
+    await user.click(within(card).getByRole("button", { name: "Delete card" }));
+    // Deleting asks first; Cancel keeps the card.
+    const ask = await screen.findByRole("dialog", { name: "Delete this card?" });
+    await user.click(within(ask).getByRole("button", { name: "Cancel" }));
+    expect(app.requests.filter((r) => r.query.includes("mutation DeleteAnswer"))).toHaveLength(0);
+    await user.click(within(card).getByRole("button", { name: "Delete card" }));
+    await user.click(
+      within(await screen.findByRole("dialog", { name: "Delete this card?" })).getByRole("button", {
+        name: "Delete card",
+      }),
+    );
+    await waitFor(() =>
+      expect(app.requests.some((r) => r.query.includes("mutation DeleteAnswer"))).toBe(true),
+    );
+    const mutations = app.requests.filter((r) => r.query.includes("mutation"));
+    expect(mutations.map((r) => r.variables)).toEqual([
+      { id: "answer", text: "Edited card" },
+      { id: "answer" },
+    ]);
+    app.queries.clear();
+  });
+
+  it("shows participants the list without adding or ticking", async () => {
+    const app = setup(false, `/sessions/${sessionId}`, false, false, undefined, true);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("tab", { name: "Improvements" }));
+    const list = await screen.findByRole("list", { name: "Improvements" });
+    expect(within(list).getByText("Publish release notes")).toBeVisible();
+    expect(within(list).getByText(/Moved to/)).toBeVisible();
+    expect(within(list).queryByRole("checkbox")).toBeNull();
+    expect(within(list).queryByRole("button", { name: /Delete improvement/ })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Add an improvement" })).toBeNull();
+    app.queries.clear();
+  });
+  it("switches view in place on the board, without leaving it", async () => {
+    const app = setup(
+      true,
+      `/sessions/${sessionId}`,
+      false,
+      false,
+      undefined,
+      false,
+      false,
+      "facilitator",
+    );
+    const user = userEvent.setup();
+    expect(await screen.findByRole("link", { name: /Edit retro/ })).toBeVisible();
+    const view = screen.getByRole("navigation", { name: "View" });
+    await user.click(within(view).getByRole("button", { name: "Participant" }));
+    expect(app.router.state.location.pathname).toBe(`/sessions/${sessionId}`);
+    expect(within(view).getByRole("button", { name: "Participant" })).toHaveAttribute(
+      "aria-current",
+    );
+    expect(screen.queryByRole("link", { name: /Edit retro/ })).toBeNull();
+    await user.click(within(view).getByRole("button", { name: "Facilitator" }));
+    expect(await screen.findByRole("link", { name: /Edit retro/ })).toBeVisible();
+    expect(localStorage.getItem("retro:view")).toBe("facilitator");
+    app.queries.clear();
+  });
+
+  it("hides facilitator controls on the board in the Participant view", async () => {
+    const app = setup(
+      true,
+      `/sessions/${sessionId}`,
+      false,
+      false,
+      undefined,
+      true,
+      false,
+      "participant",
+    );
+    const user = userEvent.setup();
+    await screen.findByRole("tablist", { name: "Questions" });
+    expect(screen.queryByRole("link", { name: /Edit retro/ })).toBeNull();
+    await user.click(screen.getByRole("tab", { name: "Improvements" }));
+    const list = await screen.findByRole("list", { name: "Improvements" });
+    expect(within(list).queryByRole("checkbox")).toBeNull();
+    expect(within(list).queryByRole("button", { name: /Delete improvement/ })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Add an improvement" })).toBeNull();
     app.queries.clear();
   });
 });

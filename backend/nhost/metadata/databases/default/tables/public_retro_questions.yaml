@@ -74,6 +74,7 @@ select_permissions:
         - id
         - session_id
         - text
+        - revealed
         - created_at
       filter:
         _exists:
@@ -91,6 +92,7 @@ select_permissions:
         - id
         - session_id
         - text
+        - revealed
         - created_at
       filter:
         _and:
@@ -109,6 +111,7 @@ update_permissions:
   - role: facilitator
     permission:
       columns:
+        - revealed
         - text
       filter:
         _and:

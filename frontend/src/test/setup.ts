@@ -20,3 +20,7 @@ HTMLDialogElement.prototype.showModal = function () {
 HTMLDialogElement.prototype.close = function () {
   this.removeAttribute("open");
 };
+
+// Unit tests have no live board room. Without WebSocket, presence stays idle;
+// presence/protocol and worker tests cover the messages and the room's checks.
+Object.defineProperty(globalThis, "WebSocket", { value: undefined, writable: true });

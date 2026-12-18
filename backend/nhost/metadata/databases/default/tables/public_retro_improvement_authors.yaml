@@ -1,0 +1,60 @@
+table:
+  name: retro_improvement_authors
+  schema: public
+configuration:
+  column_config:
+    display_name:
+      custom_name: displayName
+  custom_column_names:
+    display_name: displayName
+  custom_name: retroImprovementAuthors
+  custom_root_fields:
+    select: retroImprovementAuthors
+    select_aggregate: retroImprovementAuthorsAggregate
+array_relationships:
+  - name: improvements
+    using:
+      manual_configuration:
+        column_mapping:
+          id: author_id
+        insertion_order: null
+        remote_table:
+          name: retro_improvements
+          schema: public
+select_permissions:
+  - role: facilitator
+    permission:
+      columns:
+        - id
+        - display_name
+        - email
+      filter:
+        _exists:
+          _table:
+            name: retro_eligible_users
+            schema: public
+          _where:
+            id:
+              _eq: X-Hasura-User-Id
+            is_facilitator:
+              _eq: true
+  - role: user
+    permission:
+      columns:
+        - id
+        - display_name
+        - email
+      filter:
+        _and:
+          - _exists:
+              _table:
+                name: retro_eligible_users
+                schema: public
+              _where:
+                id:
+                  _eq: X-Hasura-User-Id
+          - improvements:
+              session:
+                participants:
+                  user_id:
+                    _eq: X-Hasura-User-Id

@@ -50,6 +50,14 @@ object_relationships:
   - name: question
     using:
       foreign_key_constraint_on: question_id
+array_relationships:
+  - name: votes
+    using:
+      foreign_key_constraint_on:
+        column: answer_id
+        table:
+          name: retro_answer_votes
+          schema: public
 insert_permissions:
   - role: user
     permission:
@@ -116,6 +124,18 @@ select_permissions:
           - _or:
               - author_id:
                   _eq: X-Hasura-User-Id
+              - question:
+                  revealed:
+                    _eq: true
+              - _exists:
+                  _table:
+                    name: retro_eligible_users
+                    schema: public
+                  _where:
+                    id:
+                      _eq: X-Hasura-User-Id
+                    is_facilitator:
+                      _eq: true
               - question:
                   session:
                     ended:

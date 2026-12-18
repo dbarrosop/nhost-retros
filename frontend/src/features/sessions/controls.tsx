@@ -35,12 +35,14 @@ export function TextForm({
   disabled = false,
   multiline = false,
   focusOnMount = false,
+  inline = false,
   onSave,
   onCancel,
   onDirty,
   failureMessage = changeFailed,
   blocked = false,
   draftKey = label,
+  secondary = false,
 }: {
   label: string;
   maximum: number;
@@ -49,12 +51,16 @@ export function TextForm({
   disabled?: boolean;
   multiline?: boolean;
   focusOnMount?: boolean;
+  /** One row: input, then the buttons. The label and hint stay for screen readers. */
+  inline?: boolean;
   onSave: (text: string) => Promise<unknown>;
   onCancel?: () => void;
   onDirty?: (dirty: boolean) => void;
   failureMessage?: string;
   blocked?: boolean;
   draftKey?: string;
+  /** A quiet submit button, for forms that aren't the page's main action. */
+  secondary?: boolean;
 }) {
   const id = useId();
   useEffect(() => {
@@ -79,8 +85,15 @@ export function TextForm({
   };
   return (
     <form
-      className="text-form"
+      className={inline ? "text-form text-form-inline" : "text-form"}
       aria-busy={pending}
+      onKeyDown={(event) => {
+        // Escape backs out of an edit, like the Cancel button.
+        if (event.key === "Escape" && onCancel && !pending) {
+          event.preventDefault();
+          onCancel();
+        }
+      }}
       onSubmit={async (event) => {
         event.preventDefault();
         if (disabled || pending || blocked) return;
@@ -104,9 +117,15 @@ export function TextForm({
         }
       }}
     >
-      <label htmlFor={id}>{label}</label>
-      {multiline ? <textarea {...input} rows={3} /> : <input {...input} type="text" />}
-      <span id={`${id}-hint`} className="field-hint">
+      <label htmlFor={id} className={inline ? "sr-only" : undefined}>
+        {label}
+      </label>
+      {multiline ? (
+        <textarea {...input} rows={3} />
+      ) : (
+        <input {...input} type="text" placeholder={inline ? label : undefined} />
+      )}
+      <span id={`${id}-hint`} className={inline ? "sr-only" : "field-hint"}>
         1–{maximum} characters. Plain text only.
       </span>
       {error && (
@@ -119,7 +138,7 @@ export function TextForm({
       )}
       <div className="action-row">
         <button
-          className="primary-link"
+          className={secondary ? "secondary-button" : "primary-link"}
           disabled={disabled}
           aria-disabled={pending || blocked}
           type="submit"
@@ -146,6 +165,7 @@ export function TextForm({
 
 export function ConfirmAction({
   label,
+  tooltip,
   icon,
   title,
   description,
@@ -153,9 +173,13 @@ export function ConfirmAction({
   afterConfirm,
   disabled = false,
   failureMessage = changeFailed,
+  danger = false,
 }: {
   label: string;
+  tooltip?: string;
   icon?: ActionIconName;
+  /** The confirm button in the destructive color. */
+  danger?: boolean;
   title: string;
   description: string;
   onConfirm: () => Promise<unknown>;
@@ -171,6 +195,7 @@ export function ConfirmAction({
         <IconButton
           ref={trigger}
           label={label}
+          tooltip={tooltip}
           icon={icon}
           danger
           disabled={disabled}
@@ -191,9 +216,11 @@ export function ConfirmAction({
         <Confirmation
           title={title}
           description={description}
-          label={label}
+          // The dialog's button says the short action, never the item's text.
+          label={tooltip ?? label}
           disabled={disabled}
           failureMessage={failureMessage}
+          danger={danger}
           onConfirm={onConfirm}
           onClose={(confirmed) => {
             setOpen(false);
@@ -205,20 +232,22 @@ export function ConfirmAction({
     </>
   );
 }
-function Confirmation({
+export function Confirmation({
   title,
   description,
   label,
-  disabled,
-  failureMessage,
+  disabled = false,
+  failureMessage = changeFailed,
+  danger = false,
   onConfirm,
   onClose,
 }: {
   title: string;
   description: string;
   label: string;
-  disabled: boolean;
-  failureMessage: string;
+  disabled?: boolean;
+  failureMessage?: string;
+  danger?: boolean;
   onConfirm: () => Promise<unknown>;
   onClose: (confirmed: boolean) => void;
 }) {
@@ -265,7 +294,7 @@ function Confirmation({
           Cancel
         </button>
         <button
-          className="primary-link"
+          className={danger ? "primary-link danger-button" : "primary-link"}
           type="button"
           disabled={pending || disabled}
           onClick={async () => {

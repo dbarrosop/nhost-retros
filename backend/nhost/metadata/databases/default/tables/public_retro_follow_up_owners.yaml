@@ -56,8 +56,6 @@ select_permissions:
           - followUps:
               question:
                 session:
-                  ended:
-                    _eq: true
                   participants:
                     user_id:
                       _eq: X-Hasura-User-Id

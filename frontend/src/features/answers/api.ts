@@ -1,5 +1,5 @@
-// The personal editor stays owner-scoped even after the board becomes shared.
-// This also prevents a stale active-session screen from offering edits on other authors' cards.
+// Everyone enrolled in a session reads every card for a question, as on a shared
+// board. Writes stay owner-scoped on the server: people only change their own card.
 export type Answer = {
   id: string;
   questionId: string;
@@ -7,11 +7,22 @@ export type Answer = {
   createdAt: string;
   updatedAt: string;
 };
-export type AnswersResult = { retroAnswers: Answer[] };
-export const answersQuery = `query MyAnswers($questionId: uuid!, $authorId: uuid!) {
-  retroAnswers(where: {questionId: {_eq: $questionId}, authorId: {_eq: $authorId}}, order_by: [{createdAt: asc}, {id: asc}]) {
+type Person = { id: string; displayName: string; email: string };
+export type Vote = { userId: string; voter: Person | null };
+export type SharedAnswer = Answer & { author: Person | null; votes?: Vote[] };
+export type AnswersResult = { retroAnswers: SharedAnswer[] };
+export const answersQuery = `query QuestionAnswers($questionId: uuid!) {
+  retroAnswers(where: {questionId: {_eq: $questionId}}, order_by: [{createdAt: asc}, {id: asc}]) {
     id questionId text createdAt updatedAt
+    author { id displayName email }
+    votes(order_by: [{createdAt: asc}]) { userId voter { id displayName email } }
   }
+}`;
+export const addVote = `mutation AddVote($answerId: uuid!) {
+  insertRetroAnswerVotes(objects: [{answerId: $answerId}]) { affected_rows }
+}`;
+export const removeVote = `mutation RemoveVote($answerId: uuid!, $userId: uuid!) {
+  deleteRetroAnswerVotes(where: {answerId: {_eq: $answerId}, userId: {_eq: $userId}}) { affected_rows }
 }`;
 export const addAnswer = `mutation AddAnswer($questionId: uuid!, $text: String!) {
   insertRetroAnswers(objects: [{questionId: $questionId, text: $text}]) { affected_rows }

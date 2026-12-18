@@ -11,7 +11,7 @@ participants and trusted facilitators. Facilitators add/remove existing verified
 accounts per session; new and existing sessions start with no participants (no
 migration backfill). Facilitators must also enroll themselves to contribute.
 Participants add multiple
-reflection cards per question, private until the session ends, and edit/delete only their own active cards;
+reflection cards per question on one shared, zoomable board where everyone enrolled sees everyone’s cards as they write, give a thumbs-up to others’ cards, read the facilitator’s improvements to-do list, and edit/delete only their own active cards;
 operator-provisioned facilitators create, rename, delete empty sessions, manage
 questions and permanently end conversations. Backend permissions recheck live
 account eligibility and trusted membership; database locks freeze closed content

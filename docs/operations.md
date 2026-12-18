@@ -315,10 +315,14 @@ Facilitators retain global management/board access, but must add themselves befo
 using the ordinary participant route to answer.
 
 User-role session/question reads and all answer reads/writes require live
-session membership in addition to account eligibility. During active sessions,
-participants can read only their own cards. After ending, current participants
-can read every card, author, theme, grouping assignment, follow-up and owner in
-that session; the app exposes a read-only board and follow-up summary. Removal preserves responses
+session membership in addition to account eligibility. Current participants
+can read every card, its author, its votes and voters, and every improvement
+(the facilitator's to-do list, `retro_improvements`) in their session while it
+is active, so the answering view is
+one shared board. Card writes stay owner-only; votes are one per person per card,
+never on your own card and never after ending (`retro_answer_votes`, guarded by a
+trigger as well as permissions). After ending, they can also read every theme and
+grouping assignment in that session; the app exposes a read-only board and follow-up summary. Removal preserves responses
 and grouping but revokes participant access, including with existing JWTs. Answer
 triggers lock membership rows so stale concurrent writes fail if removal commits
 first. Membership can change after ending, but content remains permanently frozen.
@@ -733,6 +737,28 @@ create accounts, but unverified accounts have no application access.
 `facilitator` must never become signup-requestable or the default. Check live
 eligibility/membership permissions on **both** engines after configuration changes.
 Do not enable unrelated Auth providers or storage permissions as part of rollout.
+
+### Live cursors (board rooms)
+
+The reflection board shows other people's pointers and who is on the board.
+Browsers connect to `/presence/<questionId>` on the app's own origin; the
+frontend worker passes each connection to a `BoardRoom` Durable Object, one per
+question. Only pointer positions and the id of a card being dragged travel
+through a room; no card text, and nothing is stored.
+
+- **Access.** A browser sends its access token as the first message, never in a
+  URL. The room asks GraphQL for that question with the token and requested
+  role, and lets the person in only if it is visible to them. Connections close
+  after 14 minutes, so a removed participant drops out on the next reconnect.
+  Display names come from the browser and are labels only.
+- **Local.** Run `pnpm --filter @retro/frontend build` once, then from `frontend/`
+  run `wrangler dev --port 8787` (add `--var GRAPHQL_URL:<url>` when the local
+  stack is not on the default HTTPS port). `pnpm dev` proxies `/presence` to it.
+  Without it, the board works as before, without live cursors.
+- **Deployment (not done).** Set `GRAPHQL_URL` to the project's GraphQL endpoint;
+  the checked-in value is the local stack, so rooms refuse everyone until it is
+  set. Confirm with infra that the `nhost-app` dispatch namespace allows Durable
+  Objects for the `retros` Worker before deploying.
 
 ### Static host and backend-first rollout
 

@@ -6,6 +6,7 @@
       "biome.json",
       "frontend/**",
       "!frontend/dist",
+      "!frontend/.wrangler",
       "!frontend/node_modules",
       "!frontend/test-results",
       "!frontend/playwright-report",

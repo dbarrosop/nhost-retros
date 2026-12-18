@@ -52,37 +52,30 @@ test("participants browse; trusted facilitators manage questions and permanently
     await seed(context, manager);
     await seed(readerContext, participant);
     await page.goto("/workspace");
-    const view = page.locator(".view-menu > summary");
-    await expect(view).toHaveText("Participant view");
-    await view.click();
-    const facilitatorView = page.getByRole("link", { name: "Facilitator view", exact: true });
-    await facilitatorView.hover();
-    await page.mouse.down();
-    try {
-      // Even an outside focus target during a pointer press must not hide
-      // the link before mouse-up can dispatch its navigation click.
-      await page.getByRole("main").evaluate((element) => {
-        if (element instanceof HTMLElement) element.focus({ preventScroll: true });
-      });
-      await expect(facilitatorView).toBeVisible();
-    } finally {
-      await page.mouse.up();
-    }
+    const view = page.getByRole("navigation", { name: "View" });
+    await expect(view.getByRole("link", { name: "Participant", exact: true })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    await view.getByRole("link", { name: "Facilitator", exact: true }).click();
     await expect(page).toHaveURL(/\/facilitate$/);
-    await expect(view).toHaveText("Facilitator view");
+    await expect(view.getByRole("link", { name: "Facilitator", exact: true })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
     const name = `Team reflection ${randomUUID()}`;
     await page.getByRole("button", { name: "New retrospective", exact: true }).click();
     await page.getByLabel("Retrospective name", { exact: true }).fill(name);
-    await page.getByRole("button", { name: "Create retrospective", exact: true }).click();
+    await page.getByRole("button", { name: "Create", exact: true }).click();
     await page.getByRole("link", { name: new RegExp(name) }).click();
     await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
     await page.getByRole("button", { name: "Rename session", exact: true }).click();
     await page.getByLabel("Rename session", { exact: true }).fill(`${name} · October`);
-    await page.getByRole("button", { name: "Save name", exact: true }).click();
+    await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name: `${name} · October` })).toBeVisible();
     const sessionId = new URL(page.url()).pathname.split("/").at(-1);
-    await page.getByLabel("New question", { exact: true }).fill("What gave us energy?");
-    await page.getByRole("button", { name: "Add question", exact: true }).click();
+    await page.getByLabel("Add a question", { exact: true }).fill("What gave us energy?");
+    await page.getByRole("button", { name: "Add", exact: true }).click();
     await expect(page.getByRole("heading", { name: "What gave us energy?" })).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Delete session", exact: true }),
@@ -95,8 +88,8 @@ test("participants browse; trusted facilitators manage questions and permanently
     await expect(
       page.getByRole("heading", { name: "What helped us do our best work?" }),
     ).toBeVisible();
-    await page.getByLabel("New question", { exact: true }).fill("Temporary question");
-    await page.getByRole("button", { name: "Add question", exact: true }).click();
+    await page.getByLabel("Add a question", { exact: true }).fill("Temporary question");
+    await page.getByRole("button", { name: "Add", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Temporary question" })).toBeVisible();
     await page.getByRole("button", { name: "Delete question 2", exact: true }).click();
     const deletion = page.getByRole("dialog", { name: "Delete this question?" });
@@ -117,13 +110,7 @@ test("participants browse; trusted facilitators manage questions and permanently
     // An unlisted account cannot open a known session URL.
     await reader.goto(`/sessions/${sessionId}`);
     await expect(reader.getByRole("heading", { name: "Session unavailable" })).toBeVisible();
-    await page.getByRole("button", { name: /^Participants/ }).click();
-    await expect(
-      page.getByText(
-        "Choose who can join this retrospective. Removing someone keeps their saved responses.",
-        { exact: true },
-      ),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^Participants/ })).toBeVisible();
     await page
       .getByRole("combobox", { name: "Add participant", exact: true })
       .fill(participant.email);
@@ -172,12 +159,6 @@ test("participants browse; trusted facilitators manage questions and permanently
     await expect(
       page.getByRole("button", { name: /End session|Rename session|Delete question/ }),
     ).not.toBeVisible();
-    await expect(
-      page.getByText(
-        "This session has ended: anyone you add can read everyone’s cards, authors, themes and follow-ups. Removing someone keeps their saved responses.",
-        { exact: true },
-      ),
-    ).toBeVisible();
     for (const view of [page, reader, stale])
       expect(
         await view.evaluate(
@@ -204,7 +185,7 @@ test("participants browse; trusted facilitators manage questions and permanently
     const emptyName = `Empty reflection ${randomUUID()}`;
     await page.getByRole("button", { name: "New retrospective", exact: true }).click();
     await page.getByLabel("Retrospective name", { exact: true }).fill(emptyName);
-    await page.getByRole("button", { name: "Create retrospective", exact: true }).click();
+    await page.getByRole("button", { name: "Create", exact: true }).click();
     await page.getByRole("link", { name: new RegExp(emptyName) }).click();
     await page.getByRole("button", { name: "Delete session", exact: true }).click();
     await page

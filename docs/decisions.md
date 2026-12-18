@@ -623,3 +623,121 @@
   facilitators that everyone’s cards, authors, themes and follow-ups will become
   readable to enrolled participants. Deploy metadata and refresh both engine schemas
   before the frontend; no live stack is implicitly updated by this code change.
+
+- **Shared answer board (Rui, 2026-12-09).** Answering happens on one full-screen,
+  zoomable board under the app header, like a FigJam board: a section per question
+  and one card per person, saved as you type. Everyone enrolled sees everyone’s
+  cards while the session is active (answers and answer authors lost their
+  `ended` condition for the `user` role). This replaces “private until the session
+  ends”; the end-session warning about sharing is now mostly about themes and
+  follow-ups. Card positions are automatic; moving cards freely would need saved
+  positions on the server, which is not built.
+
+- **Retro template, votes and Improvements (Rui, 2026-12-09).** New retros start
+  with “What went well?” and “What went wrong?”; facilitators can still edit, remove
+  or add questions. The board always ends with an Improvements section (“What can
+  we do to improve?”) holding the facilitator’s tasks (follow-ups with an owner and
+  optional ticket), which participants read but never write. Answering is optional.
+  Cards are classic yellow post-its (`--sticky` tokens). Participants give a
+  thumbs-up to other people’s cards (not their own, not after ending); everyone
+  in the session sees the count and who voted. Tasks are not voted on. Backend:
+  `retro_answer_votes` plus the `retro_answer_voters` name view, and follow-ups
+  and their owners readable by members while the session is active.
+
+- **Improvements are a simple to-do list (Rui, 2026-12-09).** Replaces follow-ups
+  (owner, ticket) everywhere in the app. Each improvement is one line of text with a
+  done tick, written, ticked and deleted only by facilitators, read by participants
+  (`retro_improvements`). Ticking stays possible after a retro ends, because the
+  next meeting reviews the last retro. In an active retro, facilitators see the
+  previous retro’s unfinished items and can “Bring over” each one: a copy lands in
+  the new retro and the old one shows “Moved”. From any retro, ended ones too,
+  facilitators can also push an unfinished item with “Move to…”, picking any open
+  retro (a menu, since each retro is its own page). Old follow-ups stay stored but are
+  no longer shown. Card numbers were removed from the answer board.
+
+- New retrospective opens an unsaved draft (/facilitate/new) named after the
+  month with a running number ("December retro 1", "January retro 2"), with the
+  template questions and every participant selected (Deselect all to clear).
+  The new and edit pages share one layout (Rui, 2026-12-09): breadcrumb, title,
+  then three stacked sections, Name (a large input), Questions (one small tile
+  each, edited in place, Enter or a quiet Add button to add) and Participants
+  (tiles you click in or out). Save sits at the end. Leaving a new retro with
+  changes asks first. Nothing is created until Save, which creates the retro,
+  its questions and participants together (and deletes the retro again if a
+  later step fails), then opens the board. Leaving the draft creates nothing. Setup is questions and participants only, with Save
+  (and Open board in the header) leading to the board. Retro cards open the
+  board for everyone; facilitators get "Edit questions" on the board. The per
+  question regrouping boards are no longer linked.
+
+- Facilitators can delete any retrospective, ended or full (Rui, 2026-12-09).
+  The session's delete trigger removes follow-ups, cards (with likes and theme
+  links) and questions first; participants and improvements cascade, and items
+  that were moved into it become open again where they came from. Every other
+  guard still refuses changes to ended retros: they only step aside for the rows
+  of the retro being deleted, in that transaction. Delete is the trash icon on
+  the setup page, with a confirmation.
+
+## Improvements are a shared wall (Rui, 2026-12-09)
+
+Backend change approved by Rui. Every participant adds, edits and deletes their
+own improvements while the retro is active; each one records its author
+(`author_id`, set by the server). Facilitators still tick done, move and delete
+any of them, and can add after the end. Older items have no author and show
+under "Facilitator". On the wall board the tab groups improvements by person,
+with the same bottom input as the questions.
+
+## The wall is the only board (Rui, 2026-12-09)
+
+The sticky-note canvas is gone; every retro opens on the wall. Its header is a
+quiet "← Retrospectives" link, the retro's name with an Active/Ended dot, and
+"Edit retro" on the right for facilitators. You can like other people's cards,
+not your own.
+
+## Themes page removed (Rui, 2026-12-09)
+
+The per-question reflection board (grouping cards into themes, follow-ups,
+live cursors) is deleted from the app along with its routes. The database
+tables for themes and follow-ups and the live room worker are untouched.
+
+## Grouping is done by David's Facilitation assistant (Rui, 2026-12-14)
+
+- Facilitators group a question's answers through the Facilitation assistant
+  (the chat button at the bottom right). It suggests themes and moves cards, and
+  each change is saved only after the facilitator approves it. Participants keep
+  the board by person and never see groups during the retro.
+- Our own grouping function (Claude key plus fake demo themes) and its "Group
+  answers" button were removed; the fake themes were demo content.
+- New answers wait in "Not grouped yet". Single answers move by drag and drop or
+  the card's "Move to group" menu; dropping on the dashed area starts a new group.
+- "By person / By topic" switches the view; "Ungroup" removes all groups.
+- The bottom input shows the question as its prompt ("What went well…").
+- Participants get the Reflection assistant; "Use as card draft" fills the input.
+
+## Improvements are a plain to-do list (Rui, 2026-12-09)
+
+- The Improvements tab is one list with a checkbox per item: open first, then
+  done, then items a newer retro took over. No cards and no grouping by person.
+- Only the facilitator writes and ticks them (after reading the groups),
+  also after the retro ends. Participants see the list and its ticks.
+- Creating a retro brings along everything still unfinished from earlier
+  retros, tagged "From <retro>"; the originals show "Moved to <retro>". The
+  manual Bring over and Move to are gone.
+- Newest items on top within open and done. The tab shows how many items
+  this retro's list holds, carried ones included.
+- Participants see no tick at all, only the list (done items crossed out).
+- Each group (not "Other") has an always visible "Add to improvements"
+  button that puts its title on the list; a dot flies to the tab, which
+  pulses. Once there, the button becomes a tick.
+- Left as is on the server: participants may still add their own improvements
+  there; the app no longer offers it.
+
+## One avatar color per person (Rui, 2026-12-09)
+
+- 12 avatar color tokens (`--avatar-0` to `--avatar-11`). Each team member
+  gets their own, picked by who they are (not the name shown), so a person
+  has the same color on every screen and for everyone. Up to 12 people never
+  share a color.
+- Backend (Rui said yes): team members may read the team list, ids only
+  (`retroTeam`), so every screen can hand out the colors the same way.
+- Your own cards show your real initials and color, even where the label
+  says "You".
